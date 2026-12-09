@@ -3,7 +3,7 @@ name: Android 12 Vulkan loader build
 on:
   workflow_dispatch:
   push:
-    branches: [android12-vulkan-loader-fix-synced]
+    branches: [main]
 
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: android12-vulkan-loader-fix-synced
+          ref: main
           persist-credentials: false
 
       - uses: actions/setup-java@v4
@@ -55,19 +55,17 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           sh dm/peanuts/pack_worker/build.sh "$RUNNER_TEMP/peanuts-stage/stage" "$RUNNER_TEMP/peanuts-stage/py/prefix/include/python3.14"
 
-      - name: Build Android 12 Vulkan-mod APK as Peanuts Native (side-by-side package)
+      - name: Build Android 12 Vulkan-mod APK as SwitchUNative (side-by-side package)
         run: |
           cd android/app
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug \
-            -PnxApp=peanuts \
-            -PnxAppId=peanutsrecovery \
-            -PnxLabel='Peanuts Native' \
-            -PnxVersion=0.1.11 \
-            -PnxVersionCode=101101 \
-            -PnxMinSdk=31 \
-            -PnxPackEngine=native \
-            -PnxPackStage="$RUNNER_TEMP/peanuts-stage/stage"
+            -nxApp=peanuts \
+            -nxAppId=switchu \
+            -nxLabel='SwitchUNative' \
+            -nxVersion=0.1.10 \
+            -nxVersionCode=11065 \
+            -nxMinSdk=31 \
 
       - name: Verify APK metadata
         run: |
@@ -86,7 +84,7 @@ jobs:
           data = open(sys.argv[1], encoding="utf-8").read()
           line = next((x for x in data.splitlines() if x.startswith("package: ")), "")
           checks = {
-              "package": (r"name='([^']+)'", "dev.nxnative.android.peanutsrecovery"),
+              "package": (r"name='([^']+)'", "dev.nxnative.android.switchu),
               "version code": (r"versionCode='([^']+)'", "101101"),
               "version name": (r"versionName='([^']+)'", "0.1.11"),
           }
@@ -105,7 +103,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: peanuts-native-android12-vulkan-loader-0.1.11-recovery-code-101101
+          name: switchunative-android12-vulkan-loader-0.1.10-recovery-code-11065
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
