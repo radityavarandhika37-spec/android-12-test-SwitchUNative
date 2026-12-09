@@ -1,0 +1,111 @@
+name: Android 12 Vulkan loader build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [android12-vulkan-loader-fix-synced]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: android12-vulkan-loader-fix-synced
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: latest
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Install Android NDK
+        run: sdkmanager "ndk;27.2.12479018"
+
+      - name: Cache native packer stage
+        id: packer-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/peanuts-stage
+          key: peanuts-stage-v1-${{ runner.os }}-${{ hashFiles('android/ondevice/**', 'dm/peanuts/pack_worker/**', 'dm/third_party/zstd-zbic/**', 'dm/gfx/tools/dmsh_xlate_android/**', 'dm/gfx/tools/vk_android_spv_native/**', 'dm/tools/rwspin_native/**', 'dm/third_party/ooz/**') }}
+
+      - name: Build native on-device packer stage
+        if: steps.packer-cache.outputs.cache-hit != 'true'
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          zsh android/ondevice/build.sh "$RUNNER_TEMP/peanuts-stage" all
+
+      - name: Build Peanuts pack worker and Python extensions
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          sh dm/peanuts/pack_worker/build.sh "$RUNNER_TEMP/peanuts-stage/stage" "$RUNNER_TEMP/peanuts-stage/py/prefix/include/python3.14"
+
+      - name: Build Android 12 Vulkan-mod APK as Peanuts Native (side-by-side package)
+        run: |
+          cd android/app
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug \
+            -PnxApp=peanuts \
+            -PnxAppId=peanutsrecovery \
+            -PnxLabel='Peanuts Native' \
+            -PnxVersion=0.1.11 \
+            -PnxVersionCode=101101 \
+            -PnxMinSdk=31 \
+            -PnxPackEngine=native \
+            -PnxPackStage="$RUNNER_TEMP/peanuts-stage/stage"
+
+      - name: Verify APK metadata
+        run: |
+          APK="$(find android/app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          if [ -z "$APK" ]; then
+            echo "No APK found in the debug output directory."
+            ls -la android/app/build/outputs/apk/debug || true
+            exit 1
+          fi
+          echo "Verifying APK: $APK"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
+          cat "$RUNNER_TEMP/apk-badging.txt"
+          python3 - "$RUNNER_TEMP/apk-badging.txt" <<'PY'
+          import re, sys
+          data = open(sys.argv[1], encoding="utf-8").read()
+          line = next((x for x in data.splitlines() if x.startswith("package: ")), "")
+          checks = {
+              "package": (r"name='([^']+)'", "dev.nxnative.android.peanutsrecovery"),
+              "version code": (r"versionCode='([^']+)'", "101101"),
+              "version name": (r"versionName='([^']+)'", "0.1.11"),
+          }
+          for label, (pattern, expected) in checks.items():
+              match = re.search(pattern, line)
+              actual = match.group(1) if match else "<not found>"
+              print(f"{label}: {actual}")
+              if actual != expected:
+                  raise SystemExit(f"APK {label} mismatch: expected {expected}, got {actual}")
+          app_labels = re.findall(r"application-label(?:-[^:]+)?:'([^']*)'", data)
+          print("app labels:", app_labels or "<not found>")
+          if not any(label == "Peanuts Native" for label in app_labels):
+              raise SystemExit("APK app label mismatch")
+          PY
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: peanuts-native-android12-vulkan-loader-0.1.11-recovery-code-101101
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
