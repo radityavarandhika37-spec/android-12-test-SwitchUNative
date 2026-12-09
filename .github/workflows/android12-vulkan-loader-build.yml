@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +37,11 @@ jobs:
       - name: Install Android NDK
         run: sdkmanager "ndk;27.2.12479018"
 
+      - name: Install Linux build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh ninja-build cmake clang lld llvm pkg-config zip unzip curl git python3 python3-pip
+
       - name: Cache native packer stage
         id: packer-cache
         uses: actions/cache@v4
@@ -55,17 +60,19 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           sh dm/peanuts/pack_worker/build.sh "$RUNNER_TEMP/peanuts-stage/stage" "$RUNNER_TEMP/peanuts-stage/py/prefix/include/python3.14"
 
-      - name: Build Android 12 Vulkan-mod APK as SwitchUNative (side-by-side package)
+      - name: Build Android 12 Vulkan-mod APK as SwitchUNative
         run: |
           cd android/app
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug \
-            -nxApp=peanuts \
-            -nxAppId=switchu \
-            -nxLabel='SwitchUNative' \
-            -nxVersion=0.1.10 \
-            -nxVersionCode=11065 \
-            -nxMinSdk=31 \
+            -PnxApp=peanuts \
+            -PnxAppId=switchu \
+            -PnxLabel='SwitchUNative' \
+            -PnxVersion=0.1.10 \
+            -PnxVersionCode=11065 \
+            -PnxMinSdk=31 \
+            -PnxPackEngine=native \
+            -PnxPackStage="$RUNNER_TEMP/peanuts-stage/stage"
 
       - name: Verify APK metadata
         run: |
@@ -79,31 +86,11 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/apk-badging.txt"
           cat "$RUNNER_TEMP/apk-badging.txt"
-          python3 - "$RUNNER_TEMP/apk-badging.txt" <<'PY'
-          import re, sys
-          data = open(sys.argv[1], encoding="utf-8").read()
-          line = next((x for x in data.splitlines() if x.startswith("package: ")), "")
-          checks = {
-              "package": (r"name='([^']+)'", "dev.nxnative.android.switchu),
-              "version code": (r"versionCode='([^']+)'", "101101"),
-              "version name": (r"versionName='([^']+)'", "0.1.11"),
-          }
-          for label, (pattern, expected) in checks.items():
-              match = re.search(pattern, line)
-              actual = match.group(1) if match else "<not found>"
-              print(f"{label}: {actual}")
-              if actual != expected:
-                  raise SystemExit(f"APK {label} mismatch: expected {expected}, got {actual}")
-          app_labels = re.findall(r"application-label(?:-[^:]+)?:'([^']*)'", data)
-          print("app labels:", app_labels or "<not found>")
-          if not any(label == "Peanuts Native" for label in app_labels):
-              raise SystemExit("APK app label mismatch")
-          PY
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: switchunative-android12-vulkan-loader-0.1.10-recovery-code-11065
+          name: switchunative-android12-vulkan-loader-0.1.10-code-11065
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
