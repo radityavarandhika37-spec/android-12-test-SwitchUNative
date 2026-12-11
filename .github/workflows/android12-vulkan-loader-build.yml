@@ -69,7 +69,7 @@ jobs:
             -PnxAppId=switchu \
             -PnxLabel='SwitchUNative' \
             -PnxVersion=0.1.10 \
-            -PnxVersionCode=11065 \
+            -PnxVersionCode=11092 \
             -PnxMinSdk=31 \
             -PnxPackEngine=native \
             -PnxPackStage="$RUNNER_TEMP/peanuts-stage/stage"
