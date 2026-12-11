@@ -28,7 +28,7 @@ public final class SettingsSectionsJvmTest {
                 eq(s.key.equals("screens") ? k.icon : s.icon, SettingsSections.icon(s, k));
             eq(s.icon, SettingsSections.icon(s, DeviceScreens.Kind.TWO_SCREENS));
         }
-        eq("[Library, Console, Graphics, Controls, Screens, Users, App, Help, Developer, About]", labels);
+        eq("[Library, Console, Graphics, Controls, Screens, Users, Cheats & saves, App, Help, Developer, About]", labels);   // SWITCHU: Cheats & saves
         eq(labels, SettingsSections.names());
 
         // the rows of the long page, by the heading they were built under
@@ -56,7 +56,7 @@ public final class SettingsSectionsJvmTest {
         eq("users/Users", SettingsSections.place("Users", "System"));
         eq("users/Miis", SettingsSections.place("Miis", "Library"));
         eq("app/Feel", SettingsSections.place("Haptics", "Library"));
-        eq("app/In-game panel", SettingsSections.place("Mods tab", "Library"));   // PEANUTS: not under Controls, which is the controller's
+        eq("developer/Fine-tuning", SettingsSections.place("Mods tab", "Library"));   // SWITCHU: with the other rows few players change
         eq("app/Updates", SettingsSections.place("Check for updates", "Updates"));
         eq("app/Extras", SettingsSections.place("Smooth Experience", "Library"));   // PEANUTS: Smooth Experience (dev.peanuts.smooth), built with Library's rows
         eq("app/Extras", SettingsSections.place("Start screen", "Library"));   // its parts right under it

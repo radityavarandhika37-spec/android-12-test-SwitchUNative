@@ -72,6 +72,7 @@ public final class PackService extends Service {
     private static final String TAG = "nxpack", CHANNEL = "pack";
     private static final int NOTE = 1;
     /** Starts of one step the process may not live through before the job fails (Job.start) */
+    private static final int MEM_RETRIES = 3;   // SWITCHU: memory levels a MemoryError may raise by itself (BuildMemory.plan halves the workers up to three times)
     private static final int MAX_STARTS = 3;   // PEANUTS: was 2; the later starts run with fewer workers (Job.memLevel, BuildMemory)
     private static final int NOTE_CHECK = NOTE + 8;   // PEANUTS: the full check's own (checkKept): under NOTE it took a failed or finished build's notification and removed it
     private static final Pattern PROGRESS = Pattern.compile("^progress:? (\\d+)(?: |/)(\\d+)(?: (\\S+))?");
@@ -1359,6 +1360,13 @@ public final class PackService extends Service {
         if (checking && code == 3) return null;   // PEANUTS: shader_reuse.py full_check's DIFFER: the check is done (it replaced the library where the pack held it), no tool failure
         if (code != 0) {
             String why = tail.reason();   // the last [RED] line, or a traceback's last line after it (PrepareText.StopReason)
+            // SWITCHU: Python ran out of memory in the split or the shaders step. Only an Android kill lowered the workers, so Retry failed the same way every time
+            // (Metroid Prime 4: Beyond on a 24 GB phone, GitHub issue #2): fewer workers and translator calls, and the step again at once, resumed from its kept results
+            if (!checking && (s.equals("split") || s.equals("shaders")) && why != null && why.contains("MemoryError") && j.memLevel() < MEM_RETRIES) {
+                j.memLevelUp();
+                stepLog(j, s + ": out of memory; running it again with fewer workers (level " + j.memLevel() + "; " + memLine() + ")");
+                return "interrupted";
+            }
             failure = PrepareText.toolStopped(Job.STEP_TEXT[i], code, why, log.getPath());
             return s + " stopped with code " + code + (why != null ? ": " + why.replaceFirst("^\\[RED\\] ", "") : "") + " (log: " + log + ")";
         }
@@ -1444,6 +1452,11 @@ public final class PackService extends Service {
         String mem = null;
         for (String w : skipped) if (w.contains("MemoryError")) { mem = w; break; }
         String log = "Log: " + new File(new File(j.dir(), "logs"), "split.log");
+        if (mem != null && j.memLevel() < MEM_RETRIES) {   // SWITCHU: the split again with fewer workers before asking for a Retry (step(), MemoryError)
+            j.memLevelUp();
+            stepLog(j, "split: out of memory in " + mem.replaceFirst(":.*", "") + "; splitting again with fewer workers (level " + j.memLevel() + "; " + memLine() + ")");
+            return "interrupted";
+        }
         if (mem != null) {
             failure = new PrepareText.Failure("The phone ran out of memory while finding the shaders. Close other apps, then tap Retry.", "Left out: " + mem + "\n" + log, PrepareText.FIX_RETRY);
             return "the phone ran out of memory while finding the shaders in " + mem.replaceFirst(":.*", "") + " (its shaders were left out). Close other apps, then Retry";

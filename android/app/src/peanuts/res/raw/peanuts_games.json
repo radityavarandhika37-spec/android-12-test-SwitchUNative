@@ -171,7 +171,8 @@
     "010080B00AD66000",
     "0100A0D022A68000",
     "010007B010FCC000",
-    "01008C8012920000"
+    "01008C8012920000",
+    "0100A21017C42000"
   ],
   "games": [
     {
@@ -272,6 +273,25 @@
       "contributors": [],
       "profile": "dm/games/01006F8002326000/game.tsv",
       "note": "dm/games/01006F8002326000/README.md"
+    },
+    {
+      "title_id": "0100A21017C42000",
+      "name": "Another Crab's Treasure",
+      "profile_name": "Another Crab's Treasure",
+      "builds": [
+        {
+          "version": "v655360",
+          "number": 655360,
+          "display": "2.0.001.6"
+        }
+      ],
+      "readme_update": "2.0.001.6",
+      "package": "v655360",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [],
+      "profile": "dm/games/0100A21017C42000/game.tsv",
+      "note": "dm/games/0100A21017C42000/README.md"
     },
     {
       "title_id": "010044700DEB0000",

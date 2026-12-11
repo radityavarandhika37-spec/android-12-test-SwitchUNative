@@ -3,17 +3,23 @@
 
 # SwitchUNative
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="switchu/media/banner-light.png">
+  <img src="switchu/media/banner-dark.png" alt="SwitchUNative's mark in the middle of glass cubes and rings of lights, as on its shader screen" width="880">
+</picture>
+
 **Your Switch games on Android, natively: as fast as your device can run them, and the newest games first.**
 
 **[Website](https://aidencantcode.github.io/SwitchUNative/)** · **[Download](https://github.com/aidencantcode/SwitchUNative/releases/latest)** · **[Compatibility](https://aidencantcode.github.io/SwitchUNative/compat/)**
 
-<img src="switchu/media/home.jpg" alt="SwitchUNative's Home: Metroid Prime 4: Beyond selected, its hero art and logo across the top, the games in glass frames and the dock in glass" width="880">
+<img src="switchu/media/home.jpg" alt="SwitchUNative's Home: Sifu selected, its hero art across the top, the games in glass frames over the Glow background, and the dock in glass" width="880">
 
 </div>
 
 SwitchUNative plays Switch games on Android as native ports: each supported game is rebuilt on your phone or handheld from your own copy and runs
 directly on its CPU and GPU, with no emulator in between. It is built on [Peanuts Native](https://github.com/igawa6/peanuts-native) and adds a
-home of its own: a carousel of your games under their hero art, a store page for every game, themes, and glass that bends what is behind it.
+home of its own: a carousel of your games under their hero art, a store page for every game, themes, glass that bends what is behind it, frosted
+glass menus in game, and on-screen controls you lay out yourself.
 
 You bring the games, the keys and the firmware, from your own console. SwitchUNative ships none of them.
 
@@ -32,29 +38,69 @@ These are SwitchUNative's two priorities, and every release is measured against 
 - **Upstream, always.** It follows [Peanuts Native](https://github.com/igawa6/peanuts-native) closely, so every game and fix there arrives here too.
 
 **Download:** the APK is on the [Releases](https://github.com/aidencantcode/SwitchUNative/releases) page. Since v0.1.0, SwitchUNative has its own
-version numbers, and each release names the Peanuts Native version it is built on: **SwitchUNative v0.1.1 (Upstream Peanuts 0.1.10)**.
+version numbers, and each release names the Peanuts Native version it is built on. Next is **SwitchUNative 1.0.0, "Welcome U to SwitchUNative"**:
+its pre-releases are up now; the last full release is **v0.1.1 (Upstream Peanuts 0.1.10)**.
 What changed in each: [CHANGELOG.md](CHANGELOG.md). It installs beside Peanuts Native (`dev.nxnative.android.switchu`), with its own games folder and saves.
 
 ## Home and themes
 
 <table>
 <tr>
-<td><img src="switchu/media/home-shelf.jpg" alt="Home: the next game selected, its art behind the glass"></td>
-<td><img src="switchu/media/studio.jpg" alt="Studio: themes, background, colours, Home, glass, notifications, games and saves, art sources"></td>
+<td><img src="switchu/media/home-shelf.jpg" alt="Home: Dying Light Platinum Edition selected, its art behind the glass"></td>
+<td><img src="switchu/media/studio.jpg" alt="Studio's themes: Glow, Dawn, Cloud, Mint and more"></td>
 </tr>
 <tr>
 <td align="center">Home</td>
 <td align="center">Studio</td>
 </tr>
+<tr>
+<td><img src="switchu/media/about.jpg" alt="Settings, About: the SwitchUNative mark, the version, and a carousel of the 170 supported games"></td>
+<td><img src="switchu/media/home-portrait.jpg" alt="Home in portrait: the hero, larger tiles, the hints above the dock" height="300"></td>
+</tr>
+<tr>
+<td align="center">About, with every supported game</td>
+<td align="center">Home in portrait</td>
+</tr>
 </table>
 
 - **Home**: the selected game's hero and logo across the top; a carousel (or a two-row shelf) of tiles in glass frames that spring under the focus, with a ring of glass in your highlight colours; your Wi-Fi, battery and time; a glass dock (Store, Studio, Builds, **+** to add a game, Settings); the pad's hints. A plays, X opens the store page, Y the game's menu. Tap **SwitchU** for the version.
-- **Themes**: ten presets (Cloud, Mint, Aurora, Aero, Midnight, Ocean, Ribbons, Bubblegum, Sunset, Neon), each a background, its colours and an accent. Then any part of it: eight animated backgrounds or **your own picture, GIF or video**, dimmed as you like; the accent and highlight colours (swatches or a colour wheel); light or dark; your own font.
+- **Themes**: twelve presets (**Glow**, the default, and Dawn, Cloud, Mint, Aurora, Aero, Midnight, Ocean, Ribbons, Bubblegum, Sunset, Neon), each a background, its colours and an accent. Then any part of it: eight animated backgrounds (Glow's moving gradient waves, Dots, Aurora, Waves, Ribbons, Bubbles, Aero, Flow), fireflies drifting over them, or **your own picture, GIF or video**, dimmed as you like; the accent and highlight colours (swatches or a colour wheel); light or dark; your own font. The accent's gradient runs through the whole app, game menus included.
+- **Intro**: glass panels over moving waves, the SwitchUNative mark turning to glass, then Home. A tap skips it; Studio turns it off.
 - **Glass** on every panel: it bends what is behind its edges, with rainbow edges like a lens (a port of [liquidglass](https://github.com/ybouane/liquidglass)'s shader, Android 13 and newer). Studio › Glass: Glass, Tint or Solid colour, with Roughness (clear to matte), Refraction, Edge light and Rainbow edges.
 - **Installing a game**: **+** on the dock: pick the game, its update and its DLC. The installer shows your files' version beside the one the game was tested with, in red on a mismatch, with **Build anyway**. While it builds, a rainbow ring fills round its tile and its art goes from black and white to colour.
 - **Notifications**: a glass card with a glow that travels round the screen's edge when a build finishes, art arrives or a theme changes. Top or bottom, accent or rainbow glow, which glass, how long.
 
 <img src="switchu/media/game-menu.jpg" alt="A game's menu in glass over its art: Play, Store page, Game settings, Build and files, Change the icon" width="880">
+
+## In game
+
+<img src="switchu/media/dredge-120fps.jpg" alt="DREDGE at 121 fps on an AYN Odin 3, the MangoHUD-style performance overlay in the corner" width="880">
+
+*DREDGE at 121 fps (8.3 ms frames) on an AYN Odin 3, with the performance overlay.*
+
+<table>
+<tr>
+<td><img src="switchu/media/ingame-menu.jpg" alt="The in-game menu and side panel in frosted glass over DREDGE"></td>
+<td><img src="switchu/media/shader-screen.jpg" alt="The shader screen: glass cubes turning in a ring of lights over the Glow waves, the count under them"></td>
+</tr>
+<tr>
+<td align="center">The game menu, frosted glass over the game</td>
+<td align="center">Preparing shaders</td>
+</tr>
+<tr>
+<td><img src="switchu/media/touch-controls.jpg" alt="DREDGE's title screen with the on-screen controls and an L+R combo button"></td>
+<td><img src="switchu/media/controls-editor.jpg" alt="The controls editor: Buttons, This game, + Combo, Remove, Opacity, Reset, Done"></td>
+</tr>
+<tr>
+<td align="center">On-screen controls</td>
+<td align="center">Lay them out per game</td>
+</tr>
+</table>
+
+- **The game menu** (Back, or the show/hide button): frosted, smoked glass with the game blurred behind it, a gradient ring on the focus. Pause, the quick menu (cheats, mods), **fast forward** (2x to 8x), save backups and button mapping; on the side, performance, display and controls.
+- **Performance overlay**: MangoHUD's layout in the Unispace font: GPU time and driver, CPU load and temperature, memory, battery, frame rate and frame time, and a frame-time graph. Pill, Table and Classic styles stay in its settings.
+- **On-screen controls**: a light touch of the accent on their rims and on a held button, opacity and size. **Edit the controls layout** moves and resizes a whole group or any single button, hides buttons, adds **combo buttons** that press several at once (L+R, A+B…), and keeps a layout for **this game only** or for every game.
+- **Preparing shaders**: the first start on a new graphics driver prepares the game's shaders. Glass cubes turn in a ring of lights that fills as they are done (Studio › Background › Preview the shader screen shows it any time).
 
 ## A store page for every game
 
@@ -63,7 +109,7 @@ What changed in each: [CHANGELOG.md](CHANGELOG.md). It installs beside Peanuts N
 <td><img src="switchu/media/store.jpg" alt="The Store's Featured page"></td>
 </tr>
 <tr>
-<td><img src="switchu/media/store-page.jpg" alt="Metroid Prime 4: Beyond's store page"></td>
+<td><img src="switchu/media/store-page.jpg" alt="Kingdom Come: Deliverance Royal Edition's store page"></td>
 <td><img src="switchu/media/store-page-screenshots.jpg" alt="A store page's description and screenshots"></td>
 </tr>
 </table>
@@ -88,6 +134,7 @@ Everything Peanuts Native plays, SwitchUNative plays. On top of that:
 | **Sifu** (`01007B5017A12000`) | From Peanuts PR #1203 (NagaseKouichi). Plays; the game's own 45 fps limit lifted: **67-73 fps in play, up to 119** on an Odin 3 |
 | **DELTARUNE** (`0100A0D022A68000`) and **Undertale** (`010080B00AD66000`) | GameMaker on the OpenGL front (Peanuts PRs #1202, #995, #1204). Both play at their own 30 fps; DELTARUNE's chapter select restarts the game, which the host now does |
 | **DREDGE** (`01008CD0172D6000`) | A new profile (Unity 2021.3, update 1.5.3, four add-ons). Plays at caps of 60 and 120; an IL2CPP thunk the rewriter refused is now taken (a rule from Banana Native) |
+| **Another Crab's Treasure** (`0100A21017C42000`) | A new profile (Unity 2020.3, update 2.0.001.6): all 62,349 of its shaders read. Boots to its title screen at **121 fps** on an Odin 3 (cap 120); play past the title is still being checked |
 | **The Elder Scrolls V: Skyrim** (`01000A10041EA000`) | A new profile and a reader for Bethesda's `.bsa` archives and `.fxp` shaders. Plays at a steady 60 fps on an Odin 3; up to 120, experimental |
 | **Borderlands 3** (`01009970122E4000`) | A new profile (Unreal Engine 4, update 1.0.3 and six add-ons): Oodle shader archives decoded with ooz. Plays at 60 fps on an Odin 3 |
 | **Metroid Prime 4: Beyond** (`010019A01E2F2000`) | A new profile (Retro's engine, as Metroid Prime Remastered): 248,405 shaders; **plays at 60 fps on an Odin 3**, every effect drawn; a 5-instruction patch fixes a crash during loads; capped at 60 (it steps once a frame: 120 ran it at double speed) |

@@ -2401,6 +2401,8 @@ static void rt_comp_tick(uint64_t period_ns) {
     double p90 = v[107], comp = fmax(p90 * 1.25, v[119] * 1.1), cap = period_ns * 0.9 / 1e6; if (comp > cap) comp = cap; if (comp < 1) comp = 1;
     if (comp > g_rt_comp_ms * 1.15 || comp < g_rt_comp_ms * 0.85) set_time_constraint_comp(period_ns, (uint64_t)(comp * 1e6));
 }
+__attribute__((weak)) uint64_t dm_speed_host_ns(uint64_t ns) { return ns; }   // SWITCHU: hle_os.c; graphics unit tests have no host
+__attribute__((weak)) int dm_speed_pct(void) { return 100; }
 static void sleep_until_ns(uint64_t dl) {   // absolute time on the monotonic clock
     static plat_timebase_t tb; if (!tb.denom) plat_timebase(&tb);
     uint64_t now = now_ns(); if (dl <= now) return;
@@ -2826,6 +2828,7 @@ NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
     // PEANUTS: DM_VK_PACE_PANEL: the slots are whole refreshes of the panel as measured, not sixtieths of a second on the host's clock (an AYN Thor's panel runs at
     // 59.83 Hz: the game outran it and waited about 24 ms in an acquire every few seconds). Only when the game may go on changes: the period it is told stays
     g_pace_nominal = period; if (!dm_detclock_enabled()) period = vka_panel_tick(period); g_pace_tick = period;
+    if (!dm_detclock_enabled()) period = dm_speed_host_ns(period);   // SWITCHU: fast forward: frames come due sooner
     nvn_pacer pc = {o->pace};
     uint64_t slot = now + nvn_pace(&pc, now, period);
     o->pace = pc.target;

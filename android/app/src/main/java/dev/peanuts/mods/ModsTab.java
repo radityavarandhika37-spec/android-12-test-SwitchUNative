@@ -63,7 +63,7 @@ public final class ModsTab {
         default void action(String key, String label, Runnable run) {}
     }
 
-    private static final int YELLOW = 0xFFFFD54F, ROW = 0xFF2D2E31, CHIP = 0xFF3A3B3E, TEXT = 0xFFE8EAED, QUIET = 0xFFB0B3B8, BAD_TEXT = 0xFFFF9670, BAD = 0xFF3D2016;
+    private static final int ROW = 0xFF2D2E31, CHIP = 0xFF3A3B3E, TEXT = 0xFFE8EAED, QUIET = 0xFFB0B3B8, BAD_TEXT = 0xFFFF9670, BAD = 0xFF3D2016;
     private static final Handler UI = new Handler(Looper.getMainLooper());
     static final int SEARCH_FROM = 15;
 
@@ -335,8 +335,8 @@ public final class ModsTab {
         b.sw.setFocusable(false);
         b.sw.setChecked(on);
         b.sw.setContentDescription(b.cheat.name);
-        b.sw.setThumbTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {YELLOW, 0xFFBDC1C6}));
-        b.sw.setTrackTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {0xAAFFD54F, 0xFF5F6368}));
+        b.sw.setThumbTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {dev.peanuts.ingame.Look.YELLOW, 0xFFBDC1C6}));
+        b.sw.setTrackTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {dev.peanuts.ingame.Look.alpha(dev.peanuts.ingame.Look.YELLOW, 0xAA), 0xFF5F6368}));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.leftMargin = Math.round(8 * dp);
         r.addView(b.sw, sl);
@@ -425,15 +425,15 @@ public final class ModsTab {
         int fg, bg;
         switch (look) {
             case NOT_POSSIBLE: fg = BAD_TEXT; bg = BAD; break;
-            case HOLD: fg = 0xFF2A1D0C; bg = YELLOW; break;
-            case RUNNING: fg = YELLOW; bg = CHIP; break;
+            case HOLD: fg = dev.peanuts.ingame.Look.ON_YELLOW; bg = dev.peanuts.ingame.Look.YELLOW; break;
+            case RUNNING: fg = dev.peanuts.ingame.Look.YELLOW; bg = CHIP; break;
             default: fg = QUIET; bg = CHIP;
         }
         b.chip.setText(CheatStatus.chip(look, b.cheat));
         b.chip.setTextColor(fg);
         GradientDrawable d = (GradientDrawable) b.chip.getBackground();
         d.setColor(bg);
-        d.setStroke(look == CheatStatus.Look.RUNNING ? Math.max(1, Math.round(b.chip.getResources().getDisplayMetrics().density)) : 0, 0x66FFD54F);
+        d.setStroke(look == CheatStatus.Look.RUNNING ? Math.max(1, Math.round(b.chip.getResources().getDisplayMetrics().density)) : 0, dev.peanuts.ingame.Look.alpha(dev.peanuts.ingame.Look.YELLOW, 0x66));
         b.sw.setEnabled(!bad);
         if (b.field != null) { b.field.setEnabled(!bad); b.field.setFocusable(!bad); }
         b.row.setAlpha(bad ? 0.75f : 1f);
@@ -576,7 +576,7 @@ public final class ModsTab {
     private static void shownNumber(Bind b) {
         boolean set = changed(b);
         b.field.setText(Long.toString(b.number));
-        b.field.setTextColor(set ? YELLOW : TEXT);
+        b.field.setTextColor(set ? dev.peanuts.ingame.Look.YELLOW : TEXT);
         b.field.setContentDescription(b.cheat.name + ", number " + b.number + (set ? ", the file has " + b.cheat.value() : ""));
         if (b.mark == null) return;
         b.mark.setText("File: " + b.cheat.value());
@@ -775,13 +775,13 @@ public final class ModsTab {
         name.setEllipsize(TextUtils.TruncateAt.END);
         r.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView chip = chip(c, m.hasCode() ? "Needs a build" : "Next start");
-        if (m.hasCode()) { chip.setTextColor(0xFF2A1D0C); ((GradientDrawable) chip.getBackground()).setColor(YELLOW); }
+        if (m.hasCode()) { chip.setTextColor(dev.peanuts.ingame.Look.ON_YELLOW); ((GradientDrawable) chip.getBackground()).setColor(dev.peanuts.ingame.Look.YELLOW); }
         r.addView(chip);
         Switch sw = new Switch(c);
         sw.setFocusable(false);
         sw.setChecked(m.enabled);
-        sw.setThumbTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {YELLOW, 0xFFBDC1C6}));
-        sw.setTrackTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {0xAAFFD54F, 0xFF5F6368}));
+        sw.setThumbTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {dev.peanuts.ingame.Look.YELLOW, 0xFFBDC1C6}));
+        sw.setTrackTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {dev.peanuts.ingame.Look.alpha(dev.peanuts.ingame.Look.YELLOW, 0xAA), 0xFF5F6368}));
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sl.leftMargin = Math.round(8 * dp);
         r.addView(sw, sl);
@@ -810,7 +810,7 @@ public final class ModsTab {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Math.round(10 * dp), Math.round(8 * dp), Math.round(8 * dp), Math.round(8 * dp));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(YELLOW);
+        bg.setColor(dev.peanuts.ingame.Look.YELLOW);
         bg.setCornerRadius(12 * dp);
         bar.setBackground(bg);
         LinearLayout col = new LinearLayout(c);
@@ -819,20 +819,20 @@ public final class ModsTab {
         t.setText("Restart the game to apply");
         t.setTextSize(13);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextColor(0xFF2A1D0C);
+        t.setTextColor(dev.peanuts.ingame.Look.ON_YELLOW);
         col.addView(t);
         TextView n = new TextView(c);
         n.setText("Save in the game first");
         n.setTextSize(12);
-        n.setTextColor(0xFF2A1D0C);
+        n.setTextColor(dev.peanuts.ingame.Look.ON_YELLOW);
         col.addView(n);
         bar.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Button go = new Button(c);
         go.setText("Restart");
         go.setAllCaps(false);
-        go.setTextColor(YELLOW);
+        go.setTextColor(dev.peanuts.ingame.Look.YELLOW);
         GradientDrawable gb = new GradientDrawable();
-        gb.setColor(0xFF2A1D0C);
+        gb.setColor(dev.peanuts.ingame.Look.ON_YELLOW);
         gb.setCornerRadius(999);
         go.setBackground(gb);
         go.setOnClickListener(v -> {

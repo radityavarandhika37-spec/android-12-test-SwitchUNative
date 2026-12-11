@@ -62,6 +62,14 @@ Not every game shows every row. A row appears only when the game's profile has t
 - **What to expect:** 40 and 45 are not offered for most games because a game that steps its logic by its present interval runs at the wrong speed there; a stored 40 or 45 reads as 30. For Pokopia the cap only limits how often the picture is shown, not the game itself, and the page marks it **Experimental**: expect bugs such as the game running slower or faster.
 - **Default:** follows Settings, then the game's profile (for example 60 or 30).
 
+### Smooth frame pacing
+<!-- SWITCHU: SmoothPacing, hle_fpslock.c smooth_tick -->
+- **What it does:** when a game cannot keep its frame rate cap, holds it at the highest rate the screen shows evenly instead of an uneven rate in between. On a 120 Hz screen those rates are 120, 60, 40 and 30; on a 60 Hz screen 60 and 30. A cap of 90 stays the top rate. Every so often it tries the higher rate again (after 5 seconds, then twice as long after each try that fails, at most 2 minutes), and at once when the game clearly has room for it, so it climbs back within seconds after a loading screen.
+- **When to toggle:** leave it on. Turn it off to see the highest average frame rate, even if it is uneven.
+- **What to expect:** a steadier picture. At 86 fps on a 120 Hz screen, frames alternate between one and two refreshes and look like stutter (Sifu on an AYN Odin 3: 180 frames shown for one refresh and 118 for two in 300); held at 60, each frame shows for two. A try of the higher rate that fails shows as one uneven second. It does nothing while fast-forwarding or for a game whose own rate the app does not limit.
+- **Where:** Settings > Graphics > Speed, and the in-game panel's Performance tab (applies at once).
+- **Default:** On.
+
 ### Hold 60 fps
 - Only for a game with fixed steps per frame (Mario Kart World, `0400C3F00006E000`). **Off:** the game drops to 30 fps when it cannot keep 60, as on the console. **On:** the game always runs its 60 fps mode, so it never drops to 30; the frame rate is less even and the game runs a little slower while under 60.
 - **Default:** off (a recommendation can change that).

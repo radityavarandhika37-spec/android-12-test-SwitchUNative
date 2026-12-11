@@ -14,7 +14,7 @@ import compat  # noqa: E402
 
 ROOT = compat.ROOT
 REPO = compat.OURS
-RELEASE = REPO + "/releases/latest"
+RELEASE = REPO + "/releases"   # newest first, pre-releases too
 
 
 def card(g):
@@ -37,6 +37,7 @@ def card(g):
 
 def strip(games):
     """Two rows of game icons that slide past; each row is written twice so the loop has no seam"""
+    games = [g for g in games if g["id"].upper().endswith("000")]  # sub-titles have no icon of their own
     rows = [games[0::2], games[1::2]]
     out = []
     for r in rows:
@@ -54,7 +55,7 @@ def main():
     ours = [g for g in games if g["ours"]]
     ours.sort(key=lambda g: (g["status"] != "playable", g["name"].lower()))
     fields = {
-        "{{APP}}": data.get("app", ""), "{{REPO}}": REPO, "{{RELEASE}}": RELEASE, "{{UPDATED}}": data["generated"],
+        "{{APP}}": data.get("app", ""), "{{SU}}": open(os.path.join(ROOT, "switchu", "VERSION"), encoding="utf-8").read().strip(), "{{REPO}}": REPO, "{{RELEASE}}": RELEASE, "{{UPDATED}}": data["generated"],
         "{{PLAYABLE}}": str(sum(1 for g in games if g["status"] == "playable")), "{{TOTAL}}": str(len(games)),
         "{{OURS}}": str(len(ours)), "{{OURS_CARDS}}": "\n".join(card(g) for g in ours),
         "{{STRIP}}": strip([g for g in games if g["status"] == "playable"]),

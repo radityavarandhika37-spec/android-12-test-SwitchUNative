@@ -13,6 +13,9 @@ typedef struct aa_out *au_t; typedef int32_t au_status_t;   // an AAudio stream 
 #endif
 #include <stdatomic.h>
 #include <unistd.h>
+// SWITCHU: fast forward's speed (hle_os.c); a unit test linked without it runs at normal speed
+__attribute__((weak)) uint64_t dm_speed_host_ns(uint64_t ns) { return ns; }
+__attribute__((weak)) int dm_speed_pct(void) { return 100; }
 
 enum { FMT_PCM16 = 2, STATE_STARTED = 0, STATE_STOPPED = 1, RATE = 48000 };
 enum { BK_NONE, BK_AU, BK_NULL };   // what is consuming an output's queue right now (aout.backend)
@@ -439,7 +442,7 @@ static void *null_sink(void *p) {
         // The app suspended (dm_guest_suspend): its audio threads stand still and nothing needs pacing; a pull every 5 ms would wake this thread 200 times a second for
         // nothing. It looks again every 100 ms and starts its count afresh on the resume (as after a process stop, no catching up)
         if (dm_guest_suspended()) { usleep(100000); t = now_ns(); continue; }
-        t += 5000000; uint64_t now = now_ns();
+        t += dm_speed_host_ns(5000000); uint64_t now = now_ns();   // SWITCHU: fast forward
         if (t > now) usleep((useconds_t)((t - now) / 1000)); else if (now - t > 100000000) t = now;
         pull(a, scratch, bytes);
     }
@@ -898,8 +901,13 @@ void *dm_pcmout_released(void *k) { return h_au_Released(k); }
 
 // Front-end lifecycle / audio session interruption: suspend real audio output, with the silent sink taking over real-time consumption meanwhile (pacing unbroken); switch back to the AudioUnit on resume.
 // The front end calls with 1 on going to background / interruption began, and with 0 on returning to foreground / interruption ended (shouldResume).
-void dm_audio_suspend(int on) {
-    pthread_mutex_lock(&g_aos_lock);
+// SWITCHU: fast forward: the silent sink stands in as in the background (the sound would be a stutter at 2x and more), consuming at the guest's pace
+static int g_bg_susp, g_ff_susp;
+static void audio_suspend_apply(void);
+void dm_audio_suspend(int on) { pthread_mutex_lock(&g_aos_lock); g_bg_susp = on != 0; audio_suspend_apply(); pthread_mutex_unlock(&g_aos_lock); }
+void dm_audio_fast(int on) { pthread_mutex_lock(&g_aos_lock); g_ff_susp = on != 0; audio_suspend_apply(); pthread_mutex_unlock(&g_aos_lock); }
+static void audio_suspend_apply(void) {   // g_aos_lock held
+    int on = g_bg_susp || g_ff_susp;
     if (g_suspended != on) {
         g_suspended = on; int failed = 0;
         for (int i = 0; i < AOMAX; i++) {
@@ -911,9 +919,8 @@ void dm_audio_suspend(int on) {
                 // The session may still be held by someone else (back in the game with a call not yet hung up): not fatal, the silent sink keeps covering and the watchdog retries
                 null_stop(a); a->stalled = 0; au_go(a, now_ns()); failed |= a->backend != BK_AU; }
         }
-        LOG("audio %s", on ? "suspended (background / interruption)" : failed ? "resumed, an AudioUnit still refuses to start (retrying)" : "resumed (foreground / interruption ended)");
+        LOG("audio %s", on ? (g_bg_susp ? "suspended (background / interruption)" : "muted while fast-forwarding") : failed ? "resumed, an AudioUnit still refuses to start (retrying)" : "resumed (foreground / interruption ended)");
     }
-    pthread_mutex_unlock(&g_aos_lock);
 }
 // The media services were reset (iOS): every AudioUnit is invalid. Create each output's unit again and restart the ones that were playing; the front end has set the audio session up again first
 void dm_audio_reset(void) {

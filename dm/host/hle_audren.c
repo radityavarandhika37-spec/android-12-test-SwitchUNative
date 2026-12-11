@@ -21,6 +21,9 @@
 #include <unistd.h>
 #if PLAT_ANDROID
 #include <sys/resource.h>   // PEANUTS: setpriority for the render thread (render_main)
+// SWITCHU: fast forward's speed (hle_os.c); a unit test linked without it runs at normal speed
+__attribute__((weak)) uint64_t dm_speed_host_ns(uint64_t ns) { return ns; }
+__attribute__((weak)) int dm_speed_pct(void) { return 100; }
 #endif
 
 void *dm_guest_thread_spawn(void (*fn)(void *), void *arg, int prio, size_t stack_size);
@@ -190,7 +193,7 @@ static void render_main(void *arg) {
         // bursts, the game's updates in the gaps (300 catch-up frames per 2000 in Fire Emblem: Three Houses). From the release on it renders one frame per 5 ms again
         else if (held && t > next) next = t;
         else if (next > t) { struct timespec ts = {0, (long)(next - t)}; nanosleep(&ts, NULL); }
-        next += FRAME_NS - FRAME_NS / 200;
+        next += dm_speed_host_ns(FRAME_NS - FRAME_NS / 200);   // SWITCHU: fast forward
         const int16_t *src; int got;
         render_lock();   // PEANUTS: render lock (see above)
         uint32_t h = atomic_load(&a->cq_head);   // PEANUTS: the renderer's own queue and frame (a->), here and in the two lines below

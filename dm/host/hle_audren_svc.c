@@ -36,6 +36,9 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <time.h>
+// SWITCHU: fast forward's speed (hle_os.c); a unit test linked without it runs at normal speed
+__attribute__((weak)) uint64_t dm_speed_host_ns(uint64_t ns) { return ns; }
+__attribute__((weak)) int dm_speed_pct(void) { return 100; }
 
 void *dm_pcmout_open(int ch);
 void dm_pcmout_close(void *k);
@@ -268,7 +271,7 @@ static void *ren_tick(void *arg) {
         if (t > next + (uint64_t)FRAME_NS * NBUF) next = t;
         else if (held && t > next) next = t;
         else if (next > t) { struct timespec ts = {(time_t)((next - t) / 1000000000ull), (long)((next - t) % 1000000000ull)}; nanosleep(&ts, NULL); }
-        next += FRAME_NS - FRAME_NS / 200;
+        next += dm_speed_host_ns(FRAME_NS - FRAME_NS / 200);   // SWITCHU: fast forward
         gbuf *b = free_list[--nfree];
         pthread_mutex_lock(&r->mu);
         int n = render_frame(r, (int16_t *)b->ptr);

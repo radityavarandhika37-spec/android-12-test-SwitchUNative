@@ -454,12 +454,17 @@ public final class CheatsPage {
     private static void cheats(Activity a, LinearLayout content, Model m) {
         Game g = m.g;
         LinearLayout first = PUi.add(content, PUi.listCard(a), 12);
-        PUi.Setting show = new PUi.Setting(a, "", "Show in the game", null).value("The Cheats and Mods tabs in the quick menu")
-                .toggle(a, PeanutsPrefs.modsTab(a, g.titleId), (b, x) -> { Feel.toggled(b, x); PeanutsPrefs.modsTab(a, g.titleId, x); explainShow(a, x, b); });
+        // SWITCHU: "Enable cheats" (was "Show in the game"): on shows every cheat there is for this game, here and in the Quick menu; off hides them and the game starts without cheats
+        PUi.Setting show = new PUi.Setting(a, "", "Enable cheats", null).value("Every cheat for this game, here and in the Quick menu (Cheats and Mods tabs)")
+                .toggle(a, PeanutsPrefs.modsTab(a, g.titleId), (b, x) -> { Feel.toggled(b, x); PeanutsPrefs.modsTab(a, g.titleId, x); explainShow(a, x, b); rebuild(); });
         rowLook(show.view, "controller");
         show.view.setOnClickListener(v -> show.toggle.toggle());
         explainOnFocus(show.view, () -> explainShow(a, show.toggle.isChecked(), show.toggle));
         first.addView(show.view);
+        if (!PeanutsPrefs.modsTab(a, g.titleId)) {   // SWITCHU: Enable cheats off
+            PUi.add(content, note(a, "Cheats are off for this game: turn on Enable cheats to see every cheat there is for it and switch them, here or in the Quick menu while it runs."), 12);
+            return;
+        }
         if (m.build == null) {
             PUi.add(content, note(a, "Cheats are made for one build of the game, and this game's build is not known yet. Prepare the game, then add its cheats."), 12);
             return;
@@ -468,6 +473,7 @@ public final class CheatsPage {
         boolean any = false;
         // the app's cheats, then the player's sources by when they were added (those without a file of this build too), then the mods'
         if (m.appHas) { CheatSources.Block b = m.block(CheatSources.APP); any |= source(a, content, m, b, null, b != null ? b.name : "Comes with the app"); }
+        else any |= otherVersions(a, content, m);   // SWITCHU
         for (CheatSources.Source s : m.sources) any |= source(a, content, m, m.block(s.id), s, s.name);
         for (CheatSources.Block b : blocks) if (b.id.startsWith("mod:")) any |= source(a, content, m, b, null, b.name);
         prepare(a, m);
@@ -480,6 +486,45 @@ public final class CheatsPage {
             card.addView(none.view);
         }
         PUi.add(content, note(a, "A cheat switches at once in a running game and is kept for the next start. Cheated values are stored when the game saves."), 14);
+    }
+
+
+    /**
+     * SWITCHU: the built-in database has cheats for this game, but for other builds only. A cheat file names places in one build's code and data, so on another build
+     * a code cheat may write the wrong instructions (the game may crash) and a pointer cheat may find nothing; some still work. Offered, never on by itself: a tap adds
+     * the chosen build's file as a source of this build (each cheat off until switched), which can be removed again from its sheet
+     */
+    private static boolean otherVersions(Activity a, LinearLayout content, Model m) {
+        Map<String, File> other = CheatsBridge.otherVersionCheats(m.g.titleId, m.builds);
+        if (other.isEmpty()) return false;
+        for (CheatSources.Source s : m.sources) if (s.name.startsWith("Built-in, made for ")) return false;   // added already: it shows as a source
+        LinearLayout card = PUi.add(content, PUi.listCard(a), 12);
+        List<String> bids = new ArrayList<>(other.keySet());
+        PUi.Setting row = new PUi.Setting(a, "", "Cheats for another version", Feel.row(v -> {
+            String[] items = new String[bids.size()];
+            for (int i = 0; i < items.length; i++) items[i] = "Build " + shortBuild(bids.get(i)) + " · " + count(other.get(bids.get(i))) + " cheats";
+            new android.app.AlertDialog.Builder(a).setTitle("Use cheats made for another version?")
+                    .setItems(items, (d, w) -> new android.app.AlertDialog.Builder(a).setTitle("Build " + shortBuild(bids.get(w)))
+                            .setMessage("These cheats were made for build " + bids.get(w) + "; this game is build " + m.build + ". Each is off until you switch it. Code cheats may "
+                                    + "crash the game on another version; pointer cheats sometimes work. Remove the source from its sheet if they misbehave.")
+                            .setPositiveButton("Add them", (x, y) -> {
+                                try {
+                                    String text = new String(java.nio.file.Files.readAllBytes(other.get(bids.get(w)).toPath()), java.nio.charset.StandardCharsets.UTF_8);
+                                    Map<String, String> one = new LinkedHashMap<>(); one.put(m.build, text);
+                                    CheatSources.add(m.folder, "Built-in, made for " + shortBuild(bids.get(w)), CheatSources.FROM_APP, one, System.currentTimeMillis());
+                                    rebuild();
+                                } catch (IOException | RuntimeException e) { Toast.makeText(a, "Not added: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
+                            }).setNegativeButton("Cancel", null).show())
+                    .setNegativeButton("Cancel", null).show();
+        })).value("The app has " + other.size() + " cheat file" + (other.size() == 1 ? "" : "s") + " for other builds of this game, none for yours (" + shortBuild(m.build)
+                + "). They may not work here: tap to try one.");
+        rowLook(row.view, "folder");
+        card.addView(row.view);
+        return true;
+    }
+
+    private static int count(File f) {
+        try { return CheatFile.parse(new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8), -1).switchable(); } catch (IOException | RuntimeException e) { return 0; }
     }
 
     /** One source: its card (name, what it has, its chips, credit, masters, Restore Code), then its cheats by group. false when it has nothing to show */

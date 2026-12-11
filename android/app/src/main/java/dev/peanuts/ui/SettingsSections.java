@@ -53,7 +53,7 @@ public final class SettingsSections {
 
     public static final List<Section> ALL = Collections.unmodifiableList(java.util.Arrays.asList(
             new Section("library", "Library", "library", "Where the app finds your games, the space they take and the time you played.",
-                    new Group("Folders", r("Game folder", "folder-games"), r("Update and DLC folder", "addons"), r("Build folder", "folder-build"), r("Frontend pictures", "picture"), r("Frontend folder", "external"), r("Add folder", "add"),
+                    new Group("Folders", r("Game folder", "folder-games"), r("Update and DLC folder", "addons"), r("Build folder", "folder-build"), r("Add folder", "add"),
                             r("Folders", "folder"), r("Rescan", "search")),
                     new Group("Builds", r("Only while charging", "battery"), r("Overnight", "sleep")),
                     new Group("Space", r("Load NSP / XCI directly", "storage"), r("Free up space", "trash"), r("Storage", "storage")),
@@ -63,13 +63,14 @@ public final class SettingsSections {
                     new Group("Clock", r("Time of day", "clock"))),
             new Section("graphics", "Graphics", "driver", DEFAULTS,
                     new Group("Driver", r("GPU driver", "driver")),
-                    new Group("Picture", r("Console mode", "docked"), r("Resolution", "resolution"), r("Resolution scale", "scale"), r("Upscaler", "upscale"),
-                            r("FSR sharpness", "contrast"), r("CRT filter", "crt"), r("Dynamic resolution", "dynamic")),
-                    new Group("Speed", r("Frame rate cap", "gauge"), r("Frame generation", "frame-gen"), r("Use fast cores", "cores"), r("Overlay", "list"))),
+                    new Group("Picture", r("Console mode", "docked"), r("Resolution", "resolution"), r("Resolution scale", "scale"), r("Upscaler", "upscale")),
+                    new Group("Speed", r("Frame rate cap", "gauge"), r("Smooth frame pacing", "gauge"), r("Frame generation", "frame-gen"), r("Fast forward speed", "fast-forward"), r("Overlay", "list"))),   // SWITCHU: Fast forward speed
             new Section("controls", "Controls", "controller", DEFAULTS,
                     new Group("Buttons", r("Button mapping", "buttons")),
                     new Group("Touch", r("On-screen controls", "touch-controls"), r("Show / hide button", "eye")),
-                    new Group("Controller", r("Controller: in-game panel", "controller"), r("Quick menu button", "menu"), r("Rumble", "rumble"))),
+                    new Group("Controller", r("Controller: in-game panel", "controller"), r("Rumble", "rumble")),
+                    // SWITCHU: the buttons that do something of the app's own, whatever the game: the quick menu, fast forward (FastForwardUi)
+                    new Group("Shortcuts", r("Quick menu button", "menu"), r("Fast forward button", "fast-forward"), r("Hold to fast forward", "fast-forward"))),
             // Screens: a device without a second screen builds no row of Second screen (LibrarySettings), so the group is not there (ScreensCard names its rows)
             new Section("screens", "Screens", "companion", "What each screen shows, where the companion goes, and when the screen stays on.",
                     new Group("Second screen", r("Bottom screen", "companion"), r("Games without a companion", "screens-cover"), r("Swap screens", "swap-off")),
@@ -79,30 +80,33 @@ public final class SettingsSections {
             new Section("users", "Users", "user", "Who plays, and the Miis and amiibo games can use.",
                     new Group("Users", r("Users", "user")),
                     new Group("Miis", r("Miis", "mii")),
-                    new Group("amiibo", r("amiibo", "amiibo"), r("amiibo pictures", "amiibo"))),
-            new Section("app", "App", "settings", "How the app looks and feels, its pop-ups, its in-game panel, and its updates.",
+                    new Group("amiibo", r("amiibo", "amiibo"))),
+            new Section("cheats", "Cheats & saves", "mods", "Cheats that come with the app, their updates, your own cheat files, and saves from Peanuts Native.",   // SWITCHU
+                    new Group("Cheats", r("Install preloaded cheats", "pack-in"), r("Update cheats", "update"), r("Import custom cheat", "save-down")),
+                    new Group("Saves", r("Copy saves from Peanuts Native", "users"))),
+            new Section("app", "App", "settings", "How the app looks and feels, its pop-ups and its updates.",
                     new Group("Look", r("Home view", "library"), r("Theme", "contrast")),
                     new Group("Feel", r("Haptics", "haptics"), r("Motion", "motion"), r("Sounds", "sound")),
-                    new Group("Pop-ups", r("Pop-ups", "info"), r("Pop-up place", "aim"), r("Pop-up time", "clock"), r("Pop-up size", "scale"),
-                            r("Pop-ups at once", "layers"), r("Pop-up sound", "sound")),
-                    new Group("In-game panel", r("Mods tab", "mods")),
-                    new Group("Updates", r("App update", "download"), r("Check for updates", "update"), r("Changelog", "log"), r("Build kits", "kit"), r("Mod kits", "kit")),
-                    new Group("Extras", r("Smooth Experience", "peanut"), r("Start screen", "play"), r("Preparing graphics notice", "hourglass"),
-                            r("Graphics driver notice", "driver"), r("Play with other apps' sound", "audio"))),
+                    new Group("Pop-ups", r("Pop-ups", "info")),
+                    new Group("Updates", r("App update", "download"), r("Check for updates", "update"), r("Changelog", "log")),
+                    new Group("Extras", r("Smooth Experience", "peanut"), r("Start screen", "play"), r("Play with other apps' sound", "audio"))),
             new Section("help", "Help", "info", "Checks for this device, the log, and answers to common questions.",
                     new Group("Checks", r("Readiness check", "check"), r("Graphics self-test", "self-test")),
                     new Group("Questions and logs", r("Questions and answers", "question"), r("Share log", "share"))),
-            new Section("developer", "Developer", "developer", "For testing and for adb. Leave these as they are unless you were asked to change one.",
+            new Section("developer", "Developer", "developer", "Fine-tuning few players need, and tools for testing and adb.",
+                    // SWITCHU: the rows few players change, out of the everyday sections (owner, 2026-12-10: "only show stuff players actually care about")
+                    new Group("Fine-tuning", r("FSR sharpness", "contrast"), r("CRT filter", "crt"), r("Dynamic resolution", "dynamic"), r("Use fast cores", "cores"), r("Frontend pictures", "picture"), r("Frontend folder", "external"), r("amiibo pictures", "amiibo"), r("Lighter while fast", "fast-forward"), r("Pop-up place", "aim"), r("Pop-up time", "clock"), r("Pop-up size", "scale"), r("Pop-ups at once", "layers"), r("Pop-up sound", "sound"), r("Mods tab", "mods"), r("Build kits", "kit"), r("Mod kits", "kit"), r("Preparing graphics notice", "hourglass"), r("Graphics driver notice", "driver")),
                     new Group("Testing", r("Advanced", "settings"), r("Tester settings", "flask"), r("ADB control (debug)", "usb"), r("Developer view", "terminal"))),
             new Section("about", "About", "peanut", "The app, the games in it and the people who made it.")));
 
     /** What each section holds, in a few words: a tablet's tile of it (SettingsPage's hub) */
     private static final String[][] SUMMARY = {
             {"library", "Game, update and DLC folders, builds, space and play time"}, {"console", "Keys, firmware and the clock"},
-            {"graphics", "GPU driver, picture and speed"}, {"controls", "Buttons, touch controls and the controller"},
+            {"graphics", "GPU driver, picture, speed and fast forward"}, {"controls", "Buttons, touch controls, the controller and shortcuts"},
             {"screens", "Both screens, the companion, a TV, rotation, keeping the screen on"}, {"users", "Users, Miis and amiibo"},
-            {"app", "Home view, theme, haptics, motion, sounds, pop-ups, the in-game panel, updates, Smooth Experience and other apps' sound"},
-            {"help", "Readiness check, self-test, log and answers"}, {"developer", "Advanced, tester settings, adb and Developer view"},
+            {"cheats", "Preloaded cheats, cheat updates, your own cheat files and Peanuts Native saves"},   // SWITCHU
+            {"app", "Home view, theme, haptics, motion, sounds, pop-ups, updates, Smooth Experience and other apps' sound"},
+            {"help", "Readiness check, self-test, log and answers"}, {"developer", "Fine-tuning, advanced and tester settings, adb and Developer view"},
             {"about", "The app, its games, credits, licenses and Peanuts cracked"}};
 
     /** A section's few words of what it holds; its line when there are none. Screens' on a device without a second screen speaks of one screen */
@@ -158,7 +162,8 @@ public final class SettingsSections {
     /** Upstream's headings of the one long page, and the section their rows belong to now (for a row the table does not know, and for Ctl's old names) */
     private static final String[][] HEADINGS = {
             {"Library", "library"}, {"Updates", "app"}, {"Display", "screens"}, {"Controls", "controls"}, {"Performance and picture", "graphics"},
-            {"Game defaults", "graphics"}, {"System", "console"}, {"Help", "help"}, {"About", "about"}};
+            {"Game defaults", "graphics"}, {"System", "console"}, {"Help", "help"}, {"About", "about"},
+            {"Cheats", "cheats"}, {"Saves", "cheats"}};   // SWITCHU
 
     public static Section section(String key) {
         for (Section s : ALL) if (s.key.equals(key)) return s;

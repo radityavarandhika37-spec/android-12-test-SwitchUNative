@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Outline;
 import android.view.FocusFinder;
@@ -652,7 +651,8 @@ public final class GamePage {
         t.setMinimumHeight(PUi.dp(a, upright ? 104 : quiet ? 48 : 60));
         int pad = PUi.dp(a, upright ? 12 : 10);
         t.setPadding(pad, PUi.dp(a, upright ? 12 : 8), pad, PUi.dp(a, upright ? 12 : 8));
-        t.setBackground(PUi.ripple(a, PUi.round(quiet ? Color.TRANSPARENT : PUi.col(a, R.color.bn_card), PUi.dp(a, 16), PUi.col(a, R.color.bn_card_stroke), PUi.dp(a, 1))));
+        // SWITCHU: the quiet tile (Advanced) is glass too: a bare outline over the waves left its words hard to read; it stays the smaller one
+        t.setBackground(PUi.ripple(a, PUi.round(PUi.col(a, R.color.bn_card), PUi.dp(a, 16), PUi.col(a, R.color.bn_card_stroke), PUi.dp(a, 1))));
         TextView ic = rowTile(a, ar.icon);
         t.addView(ic, new LinearLayout.LayoutParams(PUi.dp(a, 36), PUi.dp(a, 36)));
         LinearLayout col = new LinearLayout(a);

@@ -19,6 +19,9 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <stdatomic.h>
+// SWITCHU: fast forward's speed (hle_os.c); a unit test linked without it runs at normal speed
+__attribute__((weak)) uint64_t dm_speed_host_ns(uint64_t ns) { return ns; }
+__attribute__((weak)) int dm_speed_pct(void) { return 100; }
 
 #define R_TIMEOUT     0xEA01u   // Kernel module 1, description 117
 #define R_CANCELLED   0xEC01u   // 118
@@ -1345,6 +1348,8 @@ void dm_spin_wait(uint64_t gate, uint64_t site) {
 // run's steps and under SPIN_GAP_NS of guest work came after it (as for spin waits; a loop that works between its waits starts a new run each time), and once the run has lasted the
 // back-off's start its timeout becomes the back-off's sleep (yield_backoff_ns), which, unlike the sleep, ends at once when the wait is signalled. The yields' register test does not
 // apply: at the SVC the SDK's own frames hold the time left (SDK 3.5.1 InternalConditionVariableImplByHorizon::TimedWait, x21). → the timeout to wait with
+// SWITCHU: a guest timeout as the host waits it out: shorter while fast-forwarding (dm_speed_host_ns); infinite (< 0) and immediate (0) stay
+static int64_t ff_ns(int64_t ns) { return ns > 0 && !dm_detclock_enabled() ? (int64_t)dm_speed_host_ns((uint64_t)ns) : ns; }
 static int64_t poll_wait_begin(int64_t ns) {
     if (ns <= 0 || ns >= 20000 || dm_detclock_enabled()) return ns;
     thr_t *me = pthread_getspecific(g_keythr); if (!me) return ns;
@@ -1424,7 +1429,7 @@ void dm_guest_sleep_ns(int64_t ns) {
         return;
     }
     thr_t *me = pthread_getspecific(g_keythr); if (me) me->sleeping = 1;
-    sleep_precise(now_ns() + (uint64_t)ns);
+    sleep_precise(now_ns() + dm_speed_host_ns((uint64_t)ns));   // SWITCHU: guest time (fast forward)
     if (me) me->sleeping = 0;
 }
 // PEANUTS begin: each thread's last eight synchronisation SVCs, for the state dump (svc_thread_dump): what it was called with, what it returned, when, how long it
@@ -1597,7 +1602,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         st32(key, 1);
         t->wkey = key; t->waddr = addr; t->wtag = (uint32_t)regs[2];
 #endif
-        int64_t r = block(t, 2, poll_wait_begin((int64_t)regs[3]));   // Timeout: the lock is not re-acquired (user mode takes it itself)
+        int64_t r = block(t, 2, poll_wait_begin(ff_ns((int64_t)regs[3])));   // SWITCHU: ff_ns   // Timeout: the lock is not re-acquired (user mode takes it itself)
         pthread_mutex_unlock(&G);
         poll_wait_end((int64_t)regs[3], r);
         regs[0] = (uint64_t)r; return 1;
@@ -1620,7 +1625,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         int ok = type == 3 ? ld64(addr) == regs[2] : type == 2 ? (int32_t)v == val : (int32_t)v < val;
         if (ok && type == 1) { while (!cas32(addr, &v, v - 1)) if (!((int32_t)v < val)) { ok = 0; break; } }
         if (!ok) r = R_BAD_STATE;
-        else { t->waddr = addr; r = block(t, 3, poll_wait_begin((int64_t)regs[3])); }
+        else { t->waddr = addr; r = block(t, 3, poll_wait_begin(ff_ns((int64_t)regs[3]))); }   // SWITCHU: ff_ns
         pthread_mutex_unlock(&G);
         if (ok) poll_wait_end((int64_t)regs[3], r);
         regs[0] = (uint64_t)r; return 1;
@@ -1668,7 +1673,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         regs[0] = (uint64_t)r; return 1;
     }
     case 0x18: {  // WaitSynchronization(→w1 index; x1 handle array, w2 count, x3 timeout)
-        thr_t *t = cur(); const uint32_t *hs = (const uint32_t *)regs[1]; int n = (int)regs[2]; int64_t ns = poll_wait_begin((int64_t)regs[3]);
+        thr_t *t = cur(); const uint32_t *hs = (const uint32_t *)regs[1]; int n = (int)regs[2]; int64_t ns = poll_wait_begin(ff_ns((int64_t)regs[3]));   // SWITCHU: ff_ns
         int64_t deadline = ns > 0 ? (dm_detclock_enabled() ? (int64_t)guest_ns() : now_mono_ns()) + ns : 0;
         pthread_mutex_lock(&G);
         int64_t r; int idx = -1;

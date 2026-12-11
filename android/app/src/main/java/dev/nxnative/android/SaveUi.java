@@ -322,6 +322,103 @@ final class SaveUi {
         }
     }
 
+    // ---- SWITCHU: saves from Peanuts Native ----
+
+    /** Peanuts Native's package: its saves are in its own Android/data folder, which Android 11 and later let no other app read */
+    static final String PEANUTS_PKG = "dev.nxnative.android.peanuts";
+
+    /** A Peanuts Native save we can read: a backup Peanuts made (Back up saves: &lt;game folder&gt;/save-backups/&lt;id&gt;, shared storage) or its old shared save folder */
+    static final class PeanutsSave {
+        final File dir; final String what; final long time;
+        PeanutsSave(File dir, String what, long time) { this.dir = dir; this.what = what; this.time = time; }
+    }
+
+    /** Where Peanuts Native's backups of this game may be: beside the game, then every games folder of the library and its subfolders, then the shared storage's top folders */
+    private static java.util.Set<File> backupRoots(Context c, Game g) {
+        java.util.LinkedHashSet<File> roots = new java.util.LinkedHashSet<>();
+        File game = new File(g.gameDir).getAbsoluteFile();
+        if (game.getParentFile() != null) { roots.add(game.getParentFile()); if (game.getParentFile().getParentFile() != null) roots.add(game.getParentFile().getParentFile()); }
+        List<File> tops = new ArrayList<>();
+        for (String d : dev.peanuts.PeanutsPrefs.gameDirs(c)) if (d != null && !d.isEmpty()) tops.add(new File(d));
+        try { tops.add(dev.switchu.Folders.games(c)); } catch (RuntimeException ignored) { }
+        File[] shared = Environment.getExternalStorageDirectory().listFiles(f -> f.isDirectory() && !f.getName().startsWith(".") && !f.getName().equals("Android"));
+        if (shared != null) tops.addAll(java.util.Arrays.asList(shared));
+        for (File t : tops) {
+            roots.add(t);
+            File[] kids = t.listFiles(f -> f.isDirectory() && !f.getName().startsWith(".") && !f.getName().endsWith("-work"));
+            if (kids != null) roots.addAll(java.util.Arrays.asList(kids));
+        }
+        return roots;
+    }
+
+    /** Peanuts Native's saves of this game that the app can read, newest first: its backups (their manifest's source is a Peanuts Native save folder) and an old shared save folder */
+    static List<PeanutsSave> peanutsSaves(Context c, Game g) {
+        List<PeanutsSave> out = new ArrayList<>();
+        File own = Folders.save(c, g).getAbsoluteFile();
+        for (File r : backupRoots(c, g)) {
+            for (SaveStore.Backup b : SaveStore.list(new File(r, "save-backups/" + g.titleId))) {
+                if (b.beforeRestore() || b.source == null || !b.source.contains(PEANUTS_PKG)) continue;
+                out.add(new PeanutsSave(b.dir, "Peanuts Native's backup " + b.name + " (" + b.files + " files, " + SaveStore.size(b.bytes) + ")", b.dir.lastModified()));
+            }
+            File old = new File(r, "saves/" + g.titleId);   // Peanuts Native up to 0.1.0 kept the save on shared storage, beside the game
+            String[] in = old.list();
+            if (in != null && in.length > 0 && !old.getAbsoluteFile().equals(own))
+                out.add(new PeanutsSave(old, "Peanuts Native's save folder " + old, old.lastModified()));
+        }
+        java.util.Map<String, PeanutsSave> once = new java.util.LinkedHashMap<>();
+        for (PeanutsSave p : out) once.putIfAbsent(p.dir.getAbsolutePath(), p);
+        List<PeanutsSave> l = new ArrayList<>(once.values());
+        l.sort((x, y) -> Long.compare(y.time, x.time));
+        return l;
+    }
+
+    /** Why nothing was found, and how to make Peanuts Native's save readable */
+    static String peanutsHow(Game g) {
+        return "Peanuts Native keeps its saves in its own app folder (Android/data/" + PEANUTS_PKG + "/files/saves/" + g.titleId + "), which Android lets no other app read "
+                + "without root. In Peanuts Native, open " + g.name + " › Saves › Back up saves (with All files access it goes beside the game, under save-backups), "
+                + "then come back here: the newest backup is copied into SwitchUNative's save, and your current save is backed up first.";
+    }
+
+    /** The game page's Saves › Copy from Peanuts Native: the newest Peanuts Native save the app can read, restored over this game's save (backed up first) */
+    static void migratePeanuts(MainActivity a, Game g) {
+        run(a, g, "Looking for Peanuts Native's save…", () -> peanutsSaves(a, g), (r, err) -> {
+            @SuppressWarnings("unchecked") List<PeanutsSave> l = (List<PeanutsSave>) r;
+            if (err != null || l == null || l.isEmpty()) { Ui.explain(a, "No Peanuts Native save found", peanutsHow(g), err != null ? err : "").setPositiveButton("OK", null).show(); return; }
+            confirm(a, g, l.get(0).dir, l.get(0).what, null);
+        });
+    }
+
+    /** Settings › Saves › Copy all saves from Peanuts Native: every listed game with a Peanuts Native save the app can read, each restored (its own save backed up first) */
+    static void migrateAllPeanuts(MainActivity a) {
+        List<Game> games = Game.load(a);
+        new Thread(() -> {
+            List<Game> with = new ArrayList<>(); List<File> from = new ArrayList<>(); List<String> none = new ArrayList<>();
+            for (Game g : games) { List<PeanutsSave> l = peanutsSaves(a, g); if (l.isEmpty()) none.add(g.name); else { with.add(g); from.add(l.get(0).dir); } }
+            a.runOnUiThread(() -> {
+                if (a.isFinishing()) return;
+                if (with.isEmpty()) { Ui.explain(a, "No Peanuts Native saves found", "None of your " + games.size() + " games has a Peanuts Native backup the app can read. "
+                        + "Peanuts Native keeps its saves in its own app folder, which Android lets no other app read without root: in Peanuts Native, use each game's Saves › "
+                        + "Back up saves, then come back here.", "").setPositiveButton("OK", null).show(); return; }
+                StringBuilder names = new StringBuilder(); for (Game g : with) names.append("\n• ").append(g.name);
+                Ui.confirmDanger(a, "Copy " + with.size() + " saves from Peanuts Native?", "Each game's save is replaced with its newest Peanuts Native backup. Each current save "
+                        + "is backed up first (Restore saves can undo it)." + names + (none.isEmpty() ? "" : "\n\nNo Peanuts Native backup for: " + String.join(", ", none) + "."), "Copy", () ->
+                    new Thread(() -> {
+                        int ok = 0; List<String> bad = new ArrayList<>();
+                        for (int i = 0; i < with.size(); i++) {
+                            Game g = with.get(i); File save = Folders.save(a, g);
+                            if (gameRunning(a, g)) { bad.add(g.name + " (running)"); continue; }
+                            String why = SaveStore.refuseSource(from.get(i), save);
+                            if (why != null) { bad.add(g.name + " (" + why + ")"); continue; }
+                            try { SaveStore.restore(from.get(i), save, target(a, g), stamp()); ok++; } catch (IOException | RuntimeException e) { bad.add(g.name + " (" + e.getMessage() + ")"); }
+                        }
+                        int fok = ok;
+                        a.runOnUiThread(() -> Ui.explain(a, "Saves copied from Peanuts Native", fok + " of " + with.size() + " copied." + (bad.isEmpty() ? "" : "\nNot copied: " + String.join("; ", bad)), "")
+                                .setPositiveButton("OK", null).show());
+                    }, "su-migrate").start());
+            });
+        }, "su-migrate-scan").start();
+    }
+
     private static void confirm(MainActivity a, Game g, File from, String what, Runnable after) {
         File save = UserSaves.save(a, g);   // PEANUTS: the picked user's save
         String why = SaveStore.refuseSource(from, save);

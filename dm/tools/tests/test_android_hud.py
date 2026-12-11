@@ -94,15 +94,15 @@ class Wiring(unittest.TestCase):
 
     def test_pill(self):
         h = (OV / 'Hud.java').read_text()
-        self.assertIn('return p.getString(STYLE, "table");', h)
-        self.assertIn('return p.getString(CORNER, "pill".equals(style(p)) ? "tc" : "tr");', h)
+        self.assertIn('return p.getString(STYLE, "mango");', h)   # SWITCHU: MangoHUD by default
+        self.assertIn('return p.getString(CORNER, "pill".equals(style(p)) ? "tc" : "mango".equals(style(p)) ? "tl" : "tr");', h)   # SWITCHU: MangoHUD at the top left
         self.assertIn('return p.getString(PRESET, "pill".equals(style(p)) ? "normal" : HudSettings.DEFAULT_PRESET);', h)
         self.assertIn('if ("pill".equals(style)) return fit(c, pill(', h)
         self.assertIn('return fit(c, pill(c, p, rate, fresh, level, batTemp, batLevel, charging, memTotal, memAvail, memLow), Math.round(scale * PILL_BASE));', h)
         self.assertIn('PILL_MAX_WIDTH = 0.75f;', h)
         self.assertIn('getCurrentWindowMetrics().getBounds().width()', h)
         self.assertIn('if (pill) fitTo(view, view.getMeasuredWidth());', h)
-        self.assertIn('return p.contains("overlay_tag") ? p.getBoolean("overlay_tag", true) : !"pill".equals(style(p));', h)
+        self.assertIn('return p.contains("overlay_tag") ? p.getBoolean("overlay_tag", true) : !"pill".equals(style(p)) && !"mango".equals(style(p));', h)   # SWITCHU
         g = (NX / 'GameActivity.java').read_text()
         self.assertEqual(g.count('dev.peanuts.overlay.Hud.tagOn(this)'), 2)
         self.assertNotIn('Prefs.overlayItem(this, "tag")', g)
@@ -122,7 +122,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('PILL_MINIMAL = {"fps"}', s)
         self.assertIn('PILL_NORMAL = {"fps", "graph", "soc"}', s)
         self.assertIn('PILL_FULL = {"fps", "throttle", "graph", "low", "soc", "battery", "memory"}', s)
-        self.assertIn('new String[] {"Pill", "Table", "Classic"}, new String[] {"pill", "table", "classic"}, () -> Hud.style(p)', s)
+        self.assertIn('new String[] {"MangoHUD", "Pill", "Table", "Classic"}, new String[] {"mango", "pill", "table", "classic"}, () -> Hud.style(p)', s)
         self.assertIn('new String[] {"tc", "tr", "tl", "bc", "br", "bl"}, () -> Hud.corner(p)', s)
         labels = set(re.findall(r'\{"(\w+)", "[^"]*"\}', s[s.index('LABELS = {'):s.index('};', s.index('LABELS = {'))]))
         for name in ('PILL_MINIMAL', 'PILL_NORMAL', 'PILL_FULL'):

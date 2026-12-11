@@ -345,14 +345,28 @@ public final class MainActivity extends Activity {
         LinearLayout upd = settingsCard(content);
         updateRow = new Ui.Setting(this, "🔄", "Check for updates", v -> Updater.checkNow(this)).chevron(this);
         upd.addView(updateRow.view);
-        {   // SWITCHU: the built-in cheats database (CheatsDb): its release, and a check for a newer one
-            final Ui.Setting[] cdb = new Ui.Setting[1];
-            cdb[0] = new Ui.Setting(this, "🧪", "Cheats database", v -> {
-                cdb[0].value("Checking…");
-                CheatsDb.checkNow(this, m -> { cdb[0].value(cheatsDbLine()); android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show(); });
+        {   // SWITCHU: Cheats (CheatsDb, CheatsBridge.importAny) and Saves (SaveUi.migrateAllPeanuts)
+            Ui.add(content, Ui.section(this, "Cheats"), Ui.SECTION_GAP);
+            LinearLayout ch = settingsCard(content);
+            final Ui.Setting[] cdb = new Ui.Setting[2];
+            cdb[0] = new Ui.Setting(this, "📦", "Install preloaded cheats", v -> {
+                cdb[0].value("Installing…");
+                CheatsDb.reinstall(this, m -> { cdb[0].value(cheatsDbLine()); cdb[1].value(cheatsDbLine()); android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show(); });
             }).chevron(this);
             cdb[0].value(cheatsDbLine());
-            upd.addView(cdb[0].view);
+            ch.addView(cdb[0].view);
+            cdb[1] = new Ui.Setting(this, "🔄", "Update cheats", v -> {
+                cdb[1].value("Checking GitHub…");
+                CheatsDb.checkNow(this, m -> { cdb[0].value(cheatsDbLine()); cdb[1].value(cheatsDbLine()); android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show(); });
+            }).chevron(this);
+            cdb[1].value("From switch-cheats-db on GitHub (GitHub checked once a day by itself)");
+            ch.addView(cdb[1].view);
+            ch.addView(new Ui.Setting(this, "📥", "Import custom cheat", v -> CheatsBridge.importAny(this))
+                    .value("An Atmosphère cheat file (<build ID>.txt) or a zip of them, for the games it fits").chevron(this).view);
+            Ui.add(content, Ui.section(this, "Saves"), Ui.SECTION_GAP);
+            LinearLayout sv = settingsCard(content);
+            sv.addView(new Ui.Setting(this, "🥜", "Copy saves from Peanuts Native", v -> SaveUi.migrateAllPeanuts(this))
+                    .value("Every game's newest Peanuts Native backup; each current save is backed up first").chevron(this).view);
         }
         upd.addView(new Ui.Setting(this, "📖", "Questions and answers", v -> openLink(WIKI_URL)).chevron(this)   // PEANUTS: was "Player wiki" (WIKI_URL)
                 .value("Building, playing, updating and what to try when something fails (opens the browser)").view);   // PEANUTS
@@ -503,7 +517,7 @@ public final class MainActivity extends Activity {
     /** SWITCHU: the Cheats database row's line (CheatsDb) */
     private static String cheatsDbLine() {
         String v = CheatsDb.version();
-        return v.isEmpty() ? "Not installed yet · tap to check" : CheatsDb.count() + " cheat files, " + v + " · switch-cheats-db (GBAtemp's authors) · tap to check for newer";
+        return v.isEmpty() ? "Not installed yet" : CheatsDb.count() + " cheat files, " + v + " · switch-cheats-db (GBAtemp's authors)";
     }
 
     private void refreshSettings() {
@@ -943,6 +957,7 @@ public final class MainActivity extends Activity {
             saves.addView(new Ui.Setting(this, "💾", "Back up saves", v -> SaveUi.backup(this, g)).value(SaveUi.backupLine(this, g)).chevron(this).view);
             saves.addView(new Ui.Setting(this, "♻️", "Restore saves", v -> SaveUi.restoreList(this, g)).value("From a backup; the current save is backed up first").chevron(this).view);
             saves.addView(new Ui.Setting(this, "📥", "Import save", v -> SaveUi.importPick(this, g)).value("A .zip or a save folder").chevron(this).view);
+            saves.addView(new Ui.Setting(this, "🥜", "From Peanuts Native", v -> SaveUi.migratePeanuts(this, g)).value("Its newest backup of this game; the current save is backed up first").chevron(this).view);   // SWITCHU
             UserSaves.copyRow(this, saves, g);   // PEANUTS: Copy to another user
             saves.addView(new Ui.Setting(this, "🗑", "Delete save data", v -> SaveUi.delete(this, g)).value("Backed up first; the game starts from the beginning").chevron(this).view);   // PEANUTS
             File save = UserSaves.save(this, g);   // PEANUTS: the picked user's save (upstream: Folders.save)

@@ -88,13 +88,13 @@ final class AboutPage {
         LinearLayout info = new LinearLayout(a);
         info.setOrientation(LinearLayout.VERTICAL);
         LinearLayout top = PUi.row(a);
-        top.addView(Themes.badge(a, 68));
+        top.addView(new dev.switchu.LogoMark(a, true), new LinearLayout.LayoutParams(PUi.dp(a, 76), PUi.dp(a, 76)));   // SWITCHU: our mark
         LinearLayout names = new LinearLayout(a);
         names.setOrientation(LinearLayout.VERTICAL);
         names.setPadding(PUi.dp(a, 14), 0, 0, 0);
-        names.addView(PUi.text(a, "Peanuts Native", 24, R.color.bn_text, 800));
+        names.addView(PUi.text(a, "SwitchUNative", 24, R.color.bn_text, 800));   // SWITCHU: our own name and version, the Peanuts one it is built on under it
         String id = dev.nxnative.android.BuildConfig.NX_PEANUTS_ID;
-        if (!id.isEmpty()) PUi.add(names, PUi.text(a, id, 15, R.color.bn_text_2, 600), 2);
+        PUi.add(names, PUi.text(a, "Version " + dev.nxnative.android.BuildConfig.SU_VERSION + ", built on Peanuts Native " + dev.nxnative.android.BuildConfig.VERSION_NAME, 15, R.color.bn_text_2, 600), 2);
         top.addView(names, PUi.weight());
         info.addView(top);
         if (buildTag != null && buildTag.length() > 0 && !buildTag.toString().equals(id)) {   // which build this is, to copy into a report (every log starts with it)
@@ -102,27 +102,19 @@ final class AboutPage {
             tag.setTextIsSelectable(true);
             PUi.add(info, tag, 10, PUi.wrap());
         }
-        TextView what = PUi.body(a, "Plays your own Switch games natively on this device.");
+        TextView what = PUi.body(a, "Plays your own Switch games natively on this device. Free, and only ever shared on GitHub: if you paid for it, you were scammed.");
         what.setLineSpacing(0, 1.3f);
         PUi.add(info, what, 12);
         Flow buttons = new Flow(a, PUi.dp(a, 8));
         buttons.addView(PUi.button(a, "Check for updates", PUi.Kind.PRIMARY, v -> update.run()));
-        buttons.addView(PUi.button(a, "GitHub", PUi.Kind.TONAL, v -> open(a, AboutData.REPO)));
+        buttons.addView(PUi.button(a, "GitHub", PUi.Kind.TONAL, v -> open(a, AboutData.SU_REPO)));
         buttons.addView(PUi.button(a, "Questions and answers", PUi.Kind.TONAL, v -> faq.run()));
         PUi.add(info, buttons, 14);
-        View cracked = crackedCard(a, wide);
-        if (wide) {
-            LinearLayout row = PUi.row(a);
-            row.setGravity(Gravity.TOP);
-            row.addView(info, PUi.weight());
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(PUi.dp(a, 200), ViewGroup.LayoutParams.WRAP_CONTENT);
-            cp.setMarginStart(PUi.dp(a, 14));
-            row.addView(cracked, cp);
-            body.addView(row, PUi.fill());
-        } else {
-            body.addView(info, PUi.fill());
-            PUi.add(body, cracked, 16);
-        }
+        body.addView(info, PUi.fill());
+        // SWITCHU: the supported games, gliding past (in place of Peanuts' cracked count)
+        dev.switchu.GameCarousel carousel = new dev.switchu.GameCarousel(a);
+        PUi.add(body, PUi.section(a, "Supported games (" + carousel.count() + ")"), 18);
+        PUi.add(body, carousel, 6, PUi.fill());
     }
 
     /** Peanuts cracked: the peanut, open, in a round tile; the count under it, kept up to date while it shows */

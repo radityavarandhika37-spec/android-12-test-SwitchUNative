@@ -11,6 +11,9 @@
 #include <time.h>
 #include <sys/mman.h>
 #include <errno.h>
+// SWITCHU: fast forward's speed (hle_os.c); a unit test linked without it runs at normal speed
+__attribute__((weak)) uint64_t dm_speed_host_ns(uint64_t ns) { return ns; }
+__attribute__((weak)) int dm_speed_pct(void) { return 100; }
 
 // What a field holds: the frame rate as a float, double or int32, vsyncs per frame (60 / frame rate) as an int32, or the frame time in milliseconds as a float. Copies: consecutive copies of the
 // value (Unreal keeps one for the game thread, one for the render thread). A row with no pointer (ptr_off 0) has its field at main + field: a constant in main's read-only data, which the loader
@@ -174,6 +177,7 @@ static int rd(uint64_t a, void *out, size_t n) { return a >= 0x1000 && !plat_mem
 // PEANUTS: preferred, reviewed Warehouse rows are build-gated and use the host presentation limiter's live target.
 #include "fpslocker_rows.h"
 #include "fps_pace.h"   // PEANUTS: fps_pace_next, a deadline held within one period (GitHub issue #887)
+#include "fps_smooth.h"   // SWITCHU: smooth frame pacing
 static void fpslocker_store(uint64_t a, uint32_t value) {
     uint32_t *p = (uint32_t *)(uintptr_t)a;
     dm_guest_write_prepare(p, sizeof *p); __atomic_store_n(p, value, __ATOMIC_RELAXED);
@@ -207,7 +211,7 @@ static int fpslocker_tick(void) {
         }
     }
     if (state<0) return dm_fpslocker_plan_active();
-    int fps=limit_raw();uint64_t now=now_ns();double elapsed=g_fpw_last?(double)(now-g_fpw_last)/1e9:0;g_fpw_last=now;
+    int fps=limit_raw();uint64_t now=guest_ns();   /* SWITCHU: guest time (fast forward) */ double elapsed=g_fpw_last?(double)(now-g_fpw_last)/1e9:0;g_fpw_last=now;
     double pair_elapsed=elapsed;
     if (g_fpw_pair && !fpw_step_filter_push(&g_fpw_filter,elapsed,&pair_elapsed)) pair_elapsed=0;
     if (fpw_apply_context_storage(&g_fpw,(uint64_t)(uintptr_t)g_fpw_main,(uint64_t)(uintptr_t)g_fpw_aux,fps,elapsed,pair_elapsed,rd,fpslocker_store,fpslocker_store16,fpslocker_store64) && !logged) {
@@ -560,6 +564,7 @@ static void sead_rate_gate(uint64_t *r, int param, struct timespec now) {   // t
 static void sead_rate(uint64_t *r, int param) {
     if (!PLAT_ANDROID) return;   // Android only: elsewhere the game keeps its own division
     struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
+    if (dm_speed_pct() != 100) { uint64_t g = guest_ns(); now.tv_sec = (time_t)(g / 1000000000u); now.tv_nsec = (long)(g % 1000000000u); }   // SWITCHU: fast forward: game time per frame
     sead_rate_gate(r, param, now);
 }
 __attribute__((constructor)) static void sead_rate_attach(void) { gate_obs_set(OBS_SEAD_RATE, sead_rate); }
@@ -650,7 +655,27 @@ int dm_thermal_capped(void);
 #ifndef DM_TEST_THERMAL
 __attribute__((weak)) int dm_thermal_capped(void) { return 0; }   // hle_nvn.c; host unit tests have no graphics layer (t_fpslock has its own)
 #endif
+// SWITCHU: Smooth frame pacing (fps_smooth.h): DM_FPS_SMOOTH=1 at start (the launcher's Settings › Smooth frame pacing), nxhost_fps_smooth_set while the game runs. The
+// limit below is held to g_smooth_rate (fps_limit_wait's smooth_tick) when that is lower; limit_player is the limit without it, the controller's top rate
+static _Atomic int g_smooth_on = -1, g_smooth_rate;
+static int smooth_on(void) {
+    int v = atomic_load(&g_smooth_on);
+    if (v >= 0) return v;
+    const char *e = getenv("DM_FPS_SMOOTH"); int was = -1; v = PLAT_ANDROID && e && atoi(e) > 0;
+    if (atomic_compare_exchange_strong(&g_smooth_on, &was, v) && v) LOG("main: smooth frame pacing on (DM_FPS_SMOOTH=1): the frame limit held at the highest rate the game keeps up with that the panel shows evenly");
+    return atomic_load(&g_smooth_on);
+}
+__attribute__((visibility("default"))) void nxhost_fps_smooth_set(int on) {
+    atomic_store(&g_smooth_on, on != 0); if (!on) atomic_store(&g_smooth_rate, 0);
+    atomic_fetch_add(&g_fps_limit_gen, 1); LOG("main: smooth frame pacing %s (the launcher's in-game panel)", on ? "on" : "off");
+}
+static int limit_player(void);
 static int limit_raw(void) {
+    int l = limit_player(), r = atomic_load(&g_smooth_rate);
+    if (r > 0 && l > 0 && r < l && smooth_on()) l = r;
+    return fpslocker_effective(l);
+}
+static int limit_player(void) {
     int l = atomic_load(&g_fps_limit); if (l < 0) l = fps_limit_start();
     static _Atomic int held; int hot = dm_thermal_capped(), h = hot && l > 30;
     if (atomic_exchange(&held, h) != h) {
@@ -658,7 +683,7 @@ static int limit_raw(void) {
         else if (!hot) LOG("main: frame limit %d fps again (thermal cap over)", l);
     }
     if (h) l = 30;
-    return fpslocker_effective(l > 0 ? l : 0);
+    return l > 0 ? l : 0;
 }
 // A game with a frame step (the rewriter's stubs, a state page: loader.c) steps its game time by the vsyncs the host hands it each frame (hle_nvn.c fstep_tick). The limiter
 // alone held such a game's frames to the limit while the game went on stepping by its own interval: Ocarina of Time (0400486024DEC000) kept interval 1 (1/60 s a frame) at
@@ -712,6 +737,22 @@ int nxhost_fps_decoupled(void) {
     pthread_once(&g_found, lock_find);
     return PLAT_ANDROID && gate_obs_present(OBS_SEAD_RATE) && sead_rate_on();   // live: the in-game panel may turn it off
 }
+// SWITCHU: one frame of smooth frame pacing, before the limiter's wait: whether it came after its deadline (by more than 1 ms), and the rate to hold from now on. Off while
+// fast-forwarding and during a fixed-rate cinematic. The panel's highest rate: DM_DISPLAY_HZ (the launcher), else DM_PRESENT_HZ, else 60
+static void smooth_tick(uint64_t now, uint64_t deadline, uint64_t work, int fixed) {
+    static fps_smooth s = {.top = -1}; static int hz, nlog;
+    if (!smooth_on() || fixed || dm_speed_pct() != 100) { atomic_store(&g_smooth_rate, 0); s.top = -1; return; }
+    if (!hz) { const char *e = getenv("DM_DISPLAY_HZ"); if (!e) e = getenv("DM_PRESENT_HZ"); hz = e ? atoi(e) : 0; if (hz < 30 || hz > 240) hz = 60; }
+    int top = limit_player();
+    if (top != s.top || hz != s.hz) fps_smooth_setup(&s, top, hz, now);
+    int r = fps_smooth_frame(&s, now, deadline && now > deadline + 1000000ull, work), held = r > 0 && r < top ? r : 0;
+    if (atomic_exchange(&g_smooth_rate, held) != held && nlog < 40) {
+        nlog++;
+        LOG("main: smooth frame pacing: %d fps%s (limit %d, panel %d Hz)", held ? held : top,
+            s.changed == 1 ? ": frames late, one rate down" : s.changed == 2 ? ": trying the rate above" : "", top, hz);
+    } else if (s.changed == 3 && nlog < 40) { nlog++; LOG("main: smooth frame pacing: %d fps kept (the try held)", held ? held : top); }
+    else if (s.changed == 1 && nlog < 40) { nlog++; LOG("main: smooth frame pacing: back to %d fps (the try failed; next in %u s)", held ? held : top, s.wait_s); }
+}
 static void fps_limit_wait(void) {
     if (!PLAT_ANDROID) return;   // only the Android launcher sets a frame limit
     int lim = limit_raw();
@@ -725,8 +766,12 @@ static void fps_limit_wait(void) {
     uint64_t now = plat_abs_time(), period = 1000000000ull / (uint64_t)lim;   // the platform's monotonic clock and sleep (plat.h): clock_nanosleep is Linux only
     // PEANUTS: DM_VK_PACE_PANEL: a limit that is the panel's rate or a whole division of it ticks in the panel's measured refreshes (60 on a 59.83 Hz panel: 16.71 ms)
     { uint64_t vka_panel_tick(uint64_t) __attribute__((weak)); if (!fixed && &vka_panel_tick) period = vka_panel_tick(period); }
+    period = dm_speed_host_ns(period);   // SWITCHU: fast forward
+    static uint64_t released;   // SWITCHU: when the limiter last let the game go on (the game's own time for a frame: from there to the next call)
+    smooth_tick(now, next, released && now > released ? now - released : 0, fixed);   // SWITCHU: smooth frame pacing (the limit it holds applies from the next frame)
     uint64_t wake = fps_pace_next(&next, now, period);   // PEANUTS: fps_pace.h
     if (wake) plat_wait_until(wake);   // PEANUTS: fps_pace.h (#887)
+    released = wake ? wake : now;
 }
 
 // A step count row (STEPS_I32, a profile's fps_steps): the cap, and the frame limit's whole-vsync rate if lower (dm_fps_limit_step), as the framework's steps a frame. n steps of
@@ -739,6 +784,15 @@ static void fps_limit_wait(void) {
 // mode is 0 (2 steps on a frame its work overran: a drop to 30 fps at the first long frame, Mario Kart World's free roam), the host writes mode 1, one step every frame. A long
 // frame then plays slower (one 1/60 s step for a longer frame) instead of halving the frame rate. The game's own other modes stay (2: its 30 fps form for three or four players)
 static _Atomic int g_hold60 = -1;
+// SWITCHU: fast forward, live from the launcher (Native.speedSet): the guest's clocks, waits, vsync event, pacing and audio at pct / 100 of real time; 100 back to normal
+void dm_speed_set(int pct);
+__attribute__((visibility("default"))) void nxhost_speed_set(int pct) {
+    if (pct < 100) pct = 100;
+    int was = dm_speed_pct();
+    dm_speed_set(pct);
+    dm_audio_fast(pct > 100);
+    if (was != dm_speed_pct()) LOG("main: fast forward %s (%d%% of real time)", pct > 100 ? "on" : "off", dm_speed_pct());
+}
 __attribute__((visibility("default"))) void nxhost_fps_hold60_set(int on) { atomic_store(&g_hold60, on != 0); LOG("main: hold 60 fps %s (the launcher's in-game panel)", on ? "on" : "off"); }
 static int hold60_on(void) {
     int v = atomic_load(&g_hold60);

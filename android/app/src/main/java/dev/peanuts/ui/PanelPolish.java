@@ -29,8 +29,8 @@ public final class PanelPolish {
     private static final String DONE = "pn_polish";
     // The rows already moved clear of the focus frame: a weak set, not a keyed tag, so this class needs no R (dm/tools/tests/test_android_hud compiles it alone)
     private static final java.util.Set<View> INSET = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
-    private static final int ACCENT = 0xFFFFD54F;   // SidePanel.FOCUS, the selected tab's colour
-    private static final int HEAD = 0xFFCDB48C;   // peanut tan: the section heads (dev.peanuts.ingame.Look.TAN)
+    private static int ACCENT() { return dev.peanuts.ingame.Look.YELLOW; }   // SWITCHU: the accent (Look.accent), was SidePanel.FOCUS yellow
+    // SWITCHU: the section heads in a light tint of the accent (dev.peanuts.ingame.Look.TAN), was peanut tan
     private static final int TRACK = 0xFF2D2E31, PEANUT = 0xFF4A3920, CREAM = 0xFFFFF1D2, QUIET = 0xFFB0B3B8;   // a choice's track, its chosen part (the rail's block)
     private static final java.util.regex.Pattern VALUED = java.util.regex.Pattern.compile("^(\\D+?)\\s+(\\d.*)$");
 
@@ -89,9 +89,9 @@ public final class PanelPolish {
             b.setMinHeight(Math.round(38 * dp));
             b.setPadding(Math.round(8 * dp), 0, Math.round(8 * dp), 0);
             b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            b.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {-android.R.attr.state_enabled}, {}}, new int[] {CREAM, 0x66B0B3B8, QUIET}));
+            b.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {-android.R.attr.state_enabled}, {}}, new int[] {dev.peanuts.ingame.Look.ON_YELLOW, 0x66B0B3B8, QUIET}));
             StateListDrawable bg = new StateListDrawable();
-            bg.addState(new int[] {android.R.attr.state_checked}, pill(PEANUT, 0, dp, 9));
+            bg.addState(new int[] {android.R.attr.state_checked}, dev.peanuts.ingame.Look.gradient(9 * dp));   // SWITCHU: the accent gradient, was a peanut-brown pill
             bg.addState(new int[] {}, pill(Color.TRANSPARENT, 0, dp, 9));
             b.setBackground(bg);
             RadioGroup.LayoutParams lp = new RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -161,6 +161,7 @@ public final class PanelPolish {
     /** A list choice's mark: a ring 18 dp across, a dot in it when chosen; the panel's yellow when chosen, grey when free, faint when it cannot be chosen */
     private static android.graphics.drawable.Drawable radioMark(float dp, int left) {
         StateListDrawable s = new StateListDrawable();
+        int ACCENT = ACCENT();   // SWITCHU: the accent of this moment
         s.addState(new int[] {android.R.attr.state_checked, android.R.attr.state_enabled}, ring(dp, ACCENT, true));
         s.addState(new int[] {android.R.attr.state_checked}, ring(dp, 0x669AA0A6, true));
         s.addState(new int[] {-android.R.attr.state_enabled}, ring(dp, 0x669AA0A6, false));
@@ -220,10 +221,10 @@ public final class PanelPolish {
     }
 
     private static android.graphics.drawable.Drawable toggle(float dp, boolean on) {
-        GradientDrawable track = pill(on ? 0xAAFFD54F : 0xFF5F6368, 0, dp, 7);
+        GradientDrawable track = pill(on ? dev.peanuts.ingame.Look.alpha(dev.peanuts.ingame.Look.YELLOW, 0xAA) : 0xFF5F6368, 0, dp, 7);
         GradientDrawable thumb = new GradientDrawable();
         thumb.setShape(GradientDrawable.OVAL);
-        thumb.setColor(on ? ACCENT : 0xFFBDC1C6);
+        thumb.setColor(on ? ACCENT() : 0xFFBDC1C6);
         android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {track, thumb});
         int w = Math.round(38 * dp), h = Math.round(22 * dp);
         l.setLayerSize(0, Math.round(34 * dp), Math.round(14 * dp));
@@ -238,9 +239,9 @@ public final class PanelPolish {
     private static void slider(android.widget.SeekBar s) {
         if (DONE.equals(s.getTag())) return;
         s.setTag(DONE);
-        s.setProgressTintList(ColorStateList.valueOf(ACCENT));
+        s.setProgressTintList(ColorStateList.valueOf(ACCENT()));
         s.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF5F6368));
-        s.setThumbTintList(ColorStateList.valueOf(ACCENT));
+        s.setThumbTintList(ColorStateList.valueOf(ACCENT()));
     }
 
     private static GradientDrawable pill(int fill, int stroke, float dp) { return pill(fill, stroke, dp, 8); }
@@ -267,7 +268,7 @@ public final class PanelPolish {
             t.setTextSize(TypedValue.COMPLEX_UNIT_PX, 12 * sp * scale);
             t.setAllCaps(true);
             t.setLetterSpacing(0.08f);
-            t.setTextColor(HEAD);
+            t.setTextColor(dev.peanuts.ingame.Look.TAN);
             t.setPadding(0, Math.round(20 * dp), 0, Math.round(2 * dp));
         } else if (!bold && t.getCurrentTextColor() == Color.LTGRAY && size <= 13 * sp) {
             float scale = size / (12 * sp);

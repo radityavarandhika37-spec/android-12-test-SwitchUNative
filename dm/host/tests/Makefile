@@ -37,6 +37,7 @@ run: $(B)/t_language $(B)/t_motion $(B)/t_heap_size $(B)/t_touch $(B)/t_gesture 
 	$(B)/t_audio_stats
 	$(B)/t_fpslock
 	$(B)/t_fps_pace   # PEANUTS: t_fps_pace (#887)
+	$(B)/t_fps_smooth   # SWITCHU: smooth frame pacing
 	TMPDIR="$(abspath $(B))" $(B)/t_mk8_cups   # PEANUTS: Mario Kart 8 Deluxe 4.0.1's extra cups
 	$(B)/t_mk8_hud   # PEANUTS: Mario Kart 8 Deluxe 4.0.1's race HUD speedometer
 	$(B)/t_uecvar # PEANUTS: t_oot_wide, t_dkb_wide, t_mkw_wide, t_mtf_size and t_pkp_aspect (Switch 2 games' gates) removed: Switch 1 only
@@ -259,6 +260,9 @@ $(B)/t_fpslock: t_fpslock.c ../hle_fpslock.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function $(GINC) -o $@ t_fpslock.c
 $(B)/t_fps_pace: t_fps_pace.c ../fps_pace.h | $(B)   # PEANUTS: t_fps_pace (#887)
 	$(CLANG) -O1 -Wall -o $@ t_fps_pace.c
+run: $(B)/t_fps_smooth   # SWITCHU: smooth frame pacing
+$(B)/t_fps_smooth: t_fps_smooth.c ../fps_smooth.h | $(B)
+	$(CLANG) -O1 -Wall -o $@ t_fps_smooth.c
 run: $(B)/t_uecvar
 $(B)/t_uecvar: t_uecvar.c ../hle_uecvar.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function $(GINC) -o $@ t_uecvar.c

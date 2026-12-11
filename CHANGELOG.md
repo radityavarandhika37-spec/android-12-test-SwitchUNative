@@ -5,6 +5,87 @@ Since v0.1.0, SwitchUNative has its own version numbers, and each release names 
 with SwitchUNative's own changes, below. Earlier releases were named after the Peanuts Native version alone (0.1.10, builds 1 to 13).
 Everything Peanuts Native changed is in its own release notes.
 
+## v1.0.0 pre-release 3
+
+The last preview before 1.0.0.
+
+### New game
+- **Another Crab's Treasure** (`0100A21017C42000`, update 2.0.001.6): a new profile. It reaches its title screen at **121 fps** on an Odin 3;
+  play past the title is still being checked.
+
+### Cubes, the new Home
+- **Cubes is the default theme**: the shader screen's glass cubes and rings of lights, turning slowly behind Home. A soft window in the hero art lets
+  them show through it. On pages over Home (Settings, the Store) they step back under a veil, so the words stay easy to read. Glow, Waves and the
+  other styles stay in Studio › Themes and Studio › Background. If you were on Glow, the old default, Home moves to Cubes once.
+- **Accent from the background**: with your own picture, GIF or video as the background, Studio › Background › *Accent from the background* takes
+  its two strongest colours for the buttons, rings and glows. Turn it off and your own accent comes back. Choosing an accent or a theme yourself turns it off.
+
+### Fast forward
+- **Settings › Controls › Shortcuts**: the quick menu button, a **fast forward button** of your own and *Hold to fast forward* in one place.
+- **Settings › Graphics › Speed › Fast forward speed**: how fast fast forward runs, 3x by default.
+
+### Settings
+- Settings show what players change: the resolution, the GPU driver, the frame rate and so on. The 18 rows only a few people need (FSR sharpness, the
+  CRT filter, pop-up placement, build and mod kits and others) moved to Developer › Fine-tuning. Search still finds all of them.
+- Help text for the Cheats & saves rows.
+
+### Fixes
+- **Building games with many shader files** (for example Metroid Prime 4: Beyond on a 24 GB phone) could stop with *MemoryError* near the end. A shader
+  that several files hold is now kept in memory once, and a build that still runs out of memory steps down and carries on, up to three times.
+- Home's game menu left a dark band at its bottom after sliding in; the glass now redraws when it moves.
+- The game page's Advanced tile is glass like the rest.
+- Changing a colour in Studio no longer leaves Home sharp behind the page; it stays blurred.
+
+### GitHub
+- A new banner at the top of the README: the mark among the glass cubes, in a light and a dark version.
+
+## v1.0.0 pre-release 2
+
+### Preparing shaders
+- **A new shader screen**: a cluster of glass cubes in the accent gradient floats and turns in 3D, circled by two tilted rings of lights. The outer ring
+  fills as the shaders are done; while the count is unknown, a light runs around it. The game's cover and name sit small below.
+- Studio › Background › **Preview the shader screen** shows it without starting a game.
+
+### Fixes
+- About: the supported-games carousel was drawn faded after its first tile; it is at full colour again.
+- Section headings (for example ON-SCREEN CONTROLS) were hard to read over bright waves; they are lighter now, with a soft shadow.
+
+## v1.0.0 pre-release 1 ("Welcome U to SwitchUNative" preview)
+
+A preview of 1.0.0 to play with while it is finished. Still on Peanuts Native 0.1.10. The full 1.0.0 adds Another Crab's Treasure, the new
+website and performance work.
+
+### New look
+- **Intro**: glass panels over moving accent waves, the SwitchUNative mark turning to glass, then Home (a tap skips it; Studio turns it off).
+- **Glow backdrop** (the new default): moving gradient waves with fireflies. The accent gradient replaces yellow everywhere, the in-game menus included.
+- **New icon**: the accent tile with a white U, a small white piece in its middle. It is also the app icon.
+- **Welcome screen**: "Welcome to SwitchUNative", the version, and a reminder that SwitchUNative is free and only shared on GitHub.
+- **About**: the new mark and a moving carousel of every supported game.
+- **In-game menus**: frosted, smoked glass with the game blurred behind it, accent-gradient focus rings.
+- **Performance overlay**: a MangoHUD-style layout (GPU, CPU, RAM, battery, FPS, frame-time graph) in the Unispace font; the old styles stay in its settings.
+- **Fast forward** badge: an outlined icon with the speed.
+- Glass panels are prepared at start, so moving quickly between pages no longer shows them late.
+
+### On-screen controls
+- **Layout editor** (in-game panel › Controls › Edit the controls layout):
+  - **Groups / Buttons**: move and pinch-resize a whole group, or one control.
+  - **All games / This game**: give a game its own layout. It starts as a copy of the shared one.
+  - **+ Combo**: a button that presses several buttons at once (for example L+R).
+  - **Hide / Show** a control. A combo can be removed.
+  - **Opacity**.
+- The controls take a light touch of the accent gradient: the rims, and the fill while a control is held.
+
+### Portrait
+- Home in portrait has a shorter hero, larger tiles and the button hints above the dock (they used to sit on top of it). Turning the device rebuilds Home for its new shape.
+
+### Games and playback
+- **Smooth frame pacing**: a steady frame rate that the screen shows evenly.
+- **Sifu**: occlusion and texel-buffer fixes.
+
+### Known issues
+- **Sniper Elite 4**: the first mission's textures still draw pink or striped.
+- Not tested on a first start: the welcome and setup screens with the new mark.
+
 ## v0.1.1 (Upstream Peanuts 0.1.10)
 
 Built-in cheats for the supported games, and Dying Light at 60 fps. Still on Peanuts Native 0.1.10; the merge of Peanuts 0.1.11 comes in a later release.

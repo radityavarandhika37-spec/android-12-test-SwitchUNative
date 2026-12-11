@@ -89,10 +89,8 @@ final class GlassRing {
             if (effGen != Glass.Look.gen || effW != w || effH != h || effR != radius || effT != t) {
                 RenderEffect e = null;
                 if (!failed) {
-                    try {
-                        if (agsl == null) agsl = new RuntimeShader(Glass.AGSL);
-                        e = Glass.Look.effect(host.getContext(), agsl, w, h, pad, radius, false, t);
-                    } catch (Throwable x) { failed = true; android.util.Log.w("switchu", "glass ring shader: " + x); }
+                    try { e = Glass.cachedEffect(host.getContext(), w, h, pad, radius, false, t, -1); }
+                    catch (Throwable x) { failed = true; android.util.Log.w("switchu", "glass ring shader: " + x); }
                 }
                 node.setRenderEffect(e);
                 effGen = Glass.Look.gen; effW = w; effH = h; effR = radius; effT = t;

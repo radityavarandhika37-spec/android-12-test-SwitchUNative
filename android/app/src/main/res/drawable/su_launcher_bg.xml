@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SWITCHU: SwitchUNative launcher icon, background (the default Cloud accent gradient) -->
+<!-- SWITCHU: SwitchUNative launcher icon, background: the default accent gradient, a soft wave and a glass sheen over the top (as About's mark) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
@@ -11,4 +11,12 @@
         </aapt:attr>
     </path>
     <path android:fillColor="#22FFFFFF" android:pathData="M-10,70 C20,55 50,90 118,62 V118 H-10z"/>
+    <path android:pathData="M0,0h108v54h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="18" android:endX="0" android:endY="54">
+                <item android:offset="0" android:color="#40FFFFFF"/>
+                <item android:offset="1" android:color="#00FFFFFF"/>
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

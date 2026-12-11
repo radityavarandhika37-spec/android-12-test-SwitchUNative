@@ -51,7 +51,45 @@ static int detclock_cfg(void) {
     static int c = -1; if (c < 0) { const char *e = getenv("DM_DETCLOCK"); g_gdet_step = e ? strtoull(e, 0, 0) : 0; c = g_gdet_step > 0; }
     return c;
 }
-static uint64_t wall_guest_ns(void) { return atomic_load(&g_gfz) ? atomic_load(&g_gfrozen) : now_ns() - atomic_load(&g_glag); }
+// SWITCHU begin: fast forward. The guest's clock runs at g_sp_pct / 100 of real time: from the real time g_sp_r0 on it is g_sp_v0 plus the real time since,
+// scaled (0 = never changed: real time itself). A change anchors at the moment it is made, so the guest clock never jumps or runs back. A seqlock keeps the
+// three values one set for a reader on any thread (the cntpct gate reads this on every guest clock read); the writer opens the sequence before it reads the
+// time it anchors at, so a reader that passed with the old set read its time before that anchor
+static _Atomic uint32_t g_sp_seq; static _Atomic uint64_t g_sp_r0, g_sp_v0; static _Atomic int g_sp_pct = 100;
+static pthread_mutex_t g_sp_mu = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t sp_at(uint64_t n, uint64_t r0, uint64_t v0, int p) { return r0 ? v0 + (n - r0) * (uint64_t)p / 100u : n; }
+static uint64_t speed_now(void) {
+    for (;;) {
+        uint32_t s = atomic_load_explicit(&g_sp_seq, memory_order_acquire);
+        if (s & 1) continue;
+        uint64_t r0 = atomic_load_explicit(&g_sp_r0, memory_order_relaxed), v0 = atomic_load_explicit(&g_sp_v0, memory_order_relaxed);
+        int p = atomic_load_explicit(&g_sp_pct, memory_order_relaxed);
+        uint64_t n = now_ns();
+        atomic_thread_fence(memory_order_acquire);
+        if (atomic_load_explicit(&g_sp_seq, memory_order_relaxed) == s) return sp_at(n, r0, v0, p);
+    }
+}
+int dm_speed_pct(void) { return atomic_load_explicit(&g_sp_pct, memory_order_relaxed); }
+uint64_t dm_speed_host_ns(uint64_t ns) {
+    int p = dm_speed_pct();
+    if (p == 100 || !ns) return ns;
+    uint64_t h = ns * 100u / (uint64_t)p; return h ? h : 1;
+}
+void dm_speed_set(int pct) {
+    if (pct < 100) pct = 100; if (pct > 1600) pct = 1600;
+    pthread_mutex_lock(&g_sp_mu);
+    int was = atomic_load_explicit(&g_sp_pct, memory_order_relaxed);
+    if (was != pct) {
+        atomic_fetch_add_explicit(&g_sp_seq, 1, memory_order_acq_rel);   // odd: readers wait
+        uint64_t n = now_ns(), v = sp_at(n, atomic_load_explicit(&g_sp_r0, memory_order_relaxed), atomic_load_explicit(&g_sp_v0, memory_order_relaxed), was);
+        atomic_store_explicit(&g_sp_r0, n ? n : 1, memory_order_relaxed); atomic_store_explicit(&g_sp_v0, v, memory_order_relaxed);
+        atomic_store_explicit(&g_sp_pct, pct, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_sp_seq, 1, memory_order_release);   // even again
+    }
+    pthread_mutex_unlock(&g_sp_mu);
+}
+// SWITCHU end
+static uint64_t wall_guest_ns(void) { return atomic_load(&g_gfz) ? atomic_load(&g_gfrozen) : speed_now() - atomic_load(&g_glag); }   // SWITCHU: speed_now (fast forward)
 uint64_t guest_ns(void) { return atomic_load(&g_gdet_on) ? atomic_load(&g_gdet) : wall_guest_ns(); }
 // The system counter on that clock: 19.2 MHz on the Switch, 31.25 MHz (32 ns a tick) on the Switch 2, whose SDK reads cntpct_el0 and converts with that rate
 // (nn::os::GetSystemTickFrequency answers 0x1dcd650, sdk 20.5.19 Ounce). Read at 19.2 MHz, every tick span a Switch 2 game measured came out 1.63 times too short, and the
@@ -69,8 +107,8 @@ void dm_guest_frame_tick(void) {
     if (!atomic_load(&g_gfz)) { atomic_fetch_add(&g_gdet, g_gdet_step); dm_guest_clock_advanced(); }
 }
 static void guest_clock_freeze_apply(int on) {
-    if (on && !atomic_load(&g_gfz)) { atomic_store(&g_gfrozen, now_ns() - atomic_load(&g_glag)); atomic_store(&g_gfz, 1); }
-    else if (!on && atomic_load(&g_gfz)) { atomic_store(&g_glag, now_ns() - atomic_load(&g_gfrozen)); atomic_store(&g_gfz, 0); }
+    if (on && !atomic_load(&g_gfz)) { atomic_store(&g_gfrozen, speed_now() - atomic_load(&g_glag)); atomic_store(&g_gfz, 1); }   // SWITCHU: speed_now (fast forward)
+    else if (!on && atomic_load(&g_gfz)) { atomic_store(&g_glag, speed_now() - atomic_load(&g_gfrozen)); atomic_store(&g_gfz, 0); }
 }
 // Freezing has several unrelated reasons (0 freeze tick for testing / loading screen, 1 App in background, 2 system keyboard up): freeze if any holds, release only when all are lifted --
 // otherwise "switch to background and back while the keyboard is up" would be released early by the unfreeze on returning to foreground

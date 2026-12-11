@@ -67,6 +67,38 @@ public class Glass extends LinearLayout {
             "  return half4(half3(fin), 1.0);\n" +
             "}\n";
 
+    private static RuntimeShader shared;
+    private static boolean sharedFailed;
+
+    /**
+     * The slab's shader, parsed once for the whole app (a panel made its own before: SkSL parsed and compiled again for each new panel, a hitch each time a
+     * page of panels opened, and the first frames of a fast walk through the menus drew the plain frost in place of the glass). An effect made from it keeps
+     * the uniforms it had then, so one shader serves every panel. Shell.wrap makes it before any panel shows (preload).
+     */
+    static synchronized RuntimeShader shader() {
+        if (shared == null && !sharedFailed && Build.VERSION.SDK_INT >= 33) {
+            try { shared = new RuntimeShader(AGSL); } catch (Throwable t) { sharedFailed = true; android.util.Log.w("switchu", "glass shader: " + t); }
+        }
+        return shared;
+    }
+
+    /** Made ahead, off the main thread: the shader parsed before the first panel needs it */
+    static void preload() { Su.IO.execute(Glass::shader); }
+
+    /** The effects made so far, by everything they depend on: a panel of a size seen before (a page opened again, the focus ring at a row) reuses its own */
+    private static final android.util.LruCache<String, RenderEffect> EFFECTS = new android.util.LruCache<>(96);
+
+    static RenderEffect cachedEffect(Context c, int w, int h, float pad, float r, boolean reading, float zr, float blurPx) {
+        String k = Look.gen + "|" + w + "x" + h + "|" + Math.round(pad) + "|" + Math.round(r * 4) + "|" + reading + "|" + Math.round(zr * 4) + "|" + Math.round(blurPx * 4);
+        RenderEffect e = EFFECTS.get(k);
+        if (e != null) return e;
+        RuntimeShader s = shader();
+        if (s == null) return null;
+        synchronized (Glass.class) { e = Look.effect(c, s, w, h, pad, r, reading, zr, blurPx); }
+        EFFECTS.put(k, e);
+        return e;
+    }
+
     /** Studio › Glass's settings, as every panel draws them; a change makes each panel build its effect again (gen) */
     static final class Look {
         static int gen;
@@ -88,8 +120,11 @@ public class Glass extends LinearLayout {
         static RenderEffect effect(Context c, RuntimeShader agsl, int w, int h, float pad, float r, boolean reading) { return effect(c, agsl, w, h, pad, r, reading, -1); }
 
         /** zr: the bevel's depth in px (a glass ring's thickness), -1 for a panel's (liquidglass's 40, at most half the panel) */
-        static RenderEffect effect(Context c, RuntimeShader agsl, int w, int h, float pad, float r, boolean reading, float zr) {
-            float md = Math.min(w, h), bl = blur(c, reading), dp = c.getResources().getDisplayMetrics().density;
+        static RenderEffect effect(Context c, RuntimeShader agsl, int w, int h, float pad, float r, boolean reading, float zr) { return effect(c, agsl, w, h, pad, r, reading, zr, -1); }
+
+        /** blurPx: the frost's blur in px, -1 for Studio's roughness */
+        static RenderEffect effect(Context c, RuntimeShader agsl, int w, int h, float pad, float r, boolean reading, float zr, float blurPx) {
+            float md = Math.min(w, h), bl = blurPx >= 0 ? blurPx : blur(c, reading), dp = c.getResources().getDisplayMetrics().density;
             RenderEffect blur = bl >= 0.5f ? RenderEffect.createBlurEffect(bl, bl, Shader.TileMode.CLAMP) : null;
             agsl.setFloatUniform("size", w, h);
             agsl.setFloatUniform("full", w + 2 * pad, h + 2 * pad);
@@ -142,6 +177,9 @@ public class Glass extends LinearLayout {
 
         static boolean ready() { return node != null && source != null; }
 
+        /** Recorded now if it never was (a panel that shows before the backdrop's first tick draws glass, not the frost, from its first frame) */
+        static void prime() { if (node == null) record(); }
+
         static void record() {
             View s = source;
             if (s == null || s.getWidth() <= 0 || s.getHeight() <= 0) return;
@@ -167,7 +205,7 @@ public class Glass extends LinearLayout {
         }
 
         static void tick() {
-            if (views.isEmpty()) return;
+            if (views.isEmpty()) { prime(); return; }
             record();
             for (Iterator<WeakReference<View>> it = views.iterator(); it.hasNext(); ) {
                 View g = it.next().get();
@@ -200,7 +238,6 @@ public class Glass extends LinearLayout {
     private final RectF rect = new RectF();
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), q = new Paint(Paint.ANTI_ALIAS_FLAG);
     private RenderNode node;
-    private RuntimeShader agsl;
     private boolean failed;
     private int effW, effH, effGen = -1;
     private float effR, rpx, pad;
@@ -252,12 +289,28 @@ public class Glass extends LinearLayout {
 
     public void refreshColors() { rebuild(); invalidate(); }
 
-    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); if ("full".equals(mode)) Back.register(this); }
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if ("full".equals(mode)) { Back.register(this); Back.prime(); getViewTreeObserver().addOnPreDrawListener(moved); }
+    }
 
     @Override protected void onDetachedFromWindow() {
         Back.unregister(this);
+        getViewTreeObserver().removeOnPreDrawListener(moved);
         super.onDetachedFromWindow();
     }
+
+    // The backdrop under the glass is recorded where the panel is when it draws. A panel that only moves (a sheet that slides in, its translation or a
+    // parent's) keeps that recording, which then sits off by the distance moved: the Home game menu rose 60 dp into place and its lower edge showed the
+    // dark beyond the backdrop until something drew it again. Before each frame, a panel that is not where its backdrop was recorded draws again
+    private final int[] drawnAt = { Integer.MIN_VALUE, Integer.MIN_VALUE }, nowAt = new int[2];
+    private final android.view.ViewTreeObserver.OnPreDrawListener moved = () -> {
+        if (drawnAt[0] != Integer.MIN_VALUE && isShown()) {
+            getLocationInWindow(nowAt);
+            if (nowAt[0] != drawnAt[0] || nowAt[1] != drawnAt[1]) invalidate();
+        }
+        return true;
+    };
 
     @Override protected void dispatchDraw(Canvas c) {
         if (getWidth() > 0 && getHeight() > 0 && !path.isEmpty()) drawGlass(c);
@@ -300,13 +353,12 @@ public class Glass extends LinearLayout {
             node.setPosition(0, 0, pw, ph);
             Canvas rc = node.beginRecording(pw, ph);
             try { Back.draw(rc, this, pad); } finally { node.endRecording(); }
+            getLocationInWindow(drawnAt);   // where this backdrop was recorded (moved)
             if (effGen != Look.gen || effW != w || effH != h || effR != rpx) {
                 RenderEffect effect = null;
                 if (!failed) {
-                    try {
-                        if (agsl == null) agsl = new RuntimeShader(AGSL);
-                        effect = Look.effect(getContext(), agsl, w, h, pad, rpx, reading);
-                    } catch (Throwable t) { failed = true; android.util.Log.w("switchu", "glass shader: " + t); }
+                    try { effect = cachedEffect(getContext(), w, h, pad, rpx, reading, -1, -1); }
+                    catch (Throwable t) { failed = true; android.util.Log.w("switchu", "glass shader: " + t); }
                 }
                 if (effect == null) { float bl = Math.max(1f, Look.blur(getContext(), reading)); effect = RenderEffect.createBlurEffect(bl, bl, Shader.TileMode.CLAMP); }
                 node.setRenderEffect(effect);

@@ -231,6 +231,31 @@ final class LibraryScanner {
             File built = new File(dir, "pack");
             if (new File(built, "pack.tsv").isFile() && ready(t.titleId, t.launch, built)) return built;
         }
+        return packInGameFolders(t);   // SWITCHU
+    }
+
+    /**
+     * SWITCHU: a game whose .nup was moved (to an SD card, say) and picked again, while its pack stayed where it was built: <games folder>/<game>/<title ID>-work/<pack>.
+     * The pack beside the old place was no longer looked for, so a built game asked to be built again. Every games folder of the library (Settings › Library, and
+     * SwitchUNative's own Games folder) is looked through, itself and its subfolders one level deep; a pack is taken only when it starts this game file as it is
+     * (Game.ready: the title, the game's build, no unfinished module, a shader library)
+     */
+    private File packInGameFolders(Title t) {
+        java.util.LinkedHashSet<File> roots = new java.util.LinkedHashSet<>();
+        for (String d : PeanutsPrefs.gameDirs(ctx)) if (d != null && !d.isEmpty()) roots.add(new File(d));
+        try { roots.add(dev.switchu.Folders.games(ctx)); } catch (RuntimeException ignored) { }
+        String work = t.titleId + "-work";
+        for (File r : roots) {
+            java.util.List<File> works = new java.util.ArrayList<>();
+            works.add(new File(r, work));
+            File[] games = r.listFiles(f -> f.isDirectory() && !f.getName().startsWith(".") && !f.getName().endsWith("-work"));
+            if (games != null) for (File g : games) works.add(new File(g, work));
+            for (File w : works) {
+                File[] kids = w.listFiles(f -> f.isDirectory() && !f.getName().startsWith("."));
+                if (kids == null) continue;
+                for (File k : kids) if (new File(k, "pack.tsv").isFile() && ready(t.titleId, t.launch, k)) return k;
+            }
+        }
         return null;
     }
 

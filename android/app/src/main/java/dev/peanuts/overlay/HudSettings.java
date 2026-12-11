@@ -78,7 +78,7 @@ public final class HudSettings {
         final Runnable[] sync = new Runnable[1];
         choice(c, box, "Preset", new String[] {"Minimal", "Normal", "Full", "Custom"}, new String[] {"minimal", "normal", "full", "custom"}, () -> Hud.preset(p),
                 v -> { p.edit().putString(Hud.PRESET, v).apply(); apply(p, box, v, "pill".equals(Hud.style(p))); sync[0].run(); });
-        choice(c, box, "Style", new String[] {"Pill", "Table", "Classic"}, new String[] {"pill", "table", "classic"}, () -> Hud.style(p),
+        choice(c, box, "Style", new String[] {"MangoHUD", "Pill", "Table", "Classic"}, new String[] {"mango", "pill", "table", "classic"}, () -> Hud.style(p),
                 v -> { p.edit().putString(Hud.STYLE, v).apply(); syncTag(c, p, box); });
         choice(c, box, "Position", new String[] {"Top center", "Top right", "Top left", "Bottom center", "Bottom right", "Bottom left"},
                 new String[] {"tc", "tr", "tl", "bc", "br", "bl"}, () -> Hud.corner(p),
@@ -159,7 +159,7 @@ public final class HudSettings {
         row.addView(val, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         Runnable show = () -> {
             int i = Math.max(0, Arrays.asList(values).indexOf(cur.get()));
-            val.setTextColor(0xFFFFD54F);   // the panel's accent (SidePanel.FOCUS), full opacity
+            val.setTextColor(dev.peanuts.ingame.Look.YELLOW);   // the panel's accent (SidePanel.FOCUS), full opacity
             val.setText(names[i] + " \u203A");
         };
         show.run();

@@ -27,20 +27,31 @@ final class GlassDrawable extends Drawable {
     private final RectF rect = new RectF();
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), q = new Paint(Paint.ANTI_ALIAS_FLAG);
     private RenderNode node;
-    private RuntimeShader agsl;
     private boolean failed;
     private int effW, effH, effGen = -1;
     private float pad;
     private LinearGradient tint, glare, rim, frost;
     private final float strokeW;
+    private float blurPx = -1;           // the frost's blur, -1: Studio's roughness
+    private int tintTop, tintBottom;     // 0, 0: the reading tint of the theme
+    private boolean dark;                // the game's menus: dark smoked glass whatever the theme
 
-    GlassDrawable(View host, float[] radii) {
+    GlassDrawable(View host, float[] radii) { this(host, radii, "full".equals(Glass.mode(host.getContext()))); }
+
+    GlassDrawable(View host, float[] radii, boolean full) {
         this.host = host;
         this.radii = radii;
-        String m = Glass.mode(host.getContext());
-        full = "full".equals(m);
+        this.full = full;
         strokeW = Su.dp(host.getContext(), 1);
         Glass.Back.register(host);
+        Glass.Back.prime();
+    }
+
+    /** Frosted smoked glass over a game: its own blur (px) and tint, dark in a light theme too (the words on it are light) */
+    GlassDrawable smoked(float blurPx, int tintTop, int tintBottom) {
+        this.blurPx = blurPx; this.tintTop = tintTop; this.tintBottom = tintBottom; dark = true;
+        if (!getBounds().isEmpty()) onBoundsChange(getBounds());
+        return this;
     }
 
     static float[] radii(float r) { return new float[] { r, r, r, r, r, r, r, r }; }
@@ -52,10 +63,12 @@ final class GlassDrawable extends Drawable {
         path.reset();
         path.addRoundRect(rect, radii, Path.Direction.CW);
         // a page of settings: a reading frost, so the words stay clear over a busy background
-        tint = new LinearGradient(0, b.top, 0, b.bottom, Su.Pal.light ? 0x66FFFFFF : 0x38101219, Su.Pal.light ? 0x4DFFFFFF : 0x2A101219, Shader.TileMode.CLAMP);
-        glare = new LinearGradient(0, b.top, 0, b.top + h * 0.5f, Su.Pal.light ? 0x55FFFFFF : 0x24FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
+        boolean lt = Su.Pal.light && !dark;
+        tint = new LinearGradient(0, b.top, 0, b.bottom, tintTop != 0 ? tintTop : lt ? 0x66FFFFFF : 0x38101219, tintBottom != 0 ? tintBottom : lt ? 0x4DFFFFFF : 0x2A101219, Shader.TileMode.CLAMP);
+        glare = new LinearGradient(0, b.top, 0, b.top + h * 0.5f, lt ? 0x55FFFFFF : 0x24FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
         rim = new LinearGradient(b.left, b.top, b.right, b.bottom, new int[] { 0xCCFFFFFF, 0x33FFFFFF, 0x10FFFFFF, 0x55FFFFFF }, new float[] { 0, 0.35f, 0.7f, 1 }, Shader.TileMode.CLAMP);
-        frost = new LinearGradient(0, b.top, 0, b.bottom, Su.Pal.CARD_T, Su.Pal.CARD_B, Shader.TileMode.CLAMP);
+        frost = dark ? new LinearGradient(0, b.top, 0, b.bottom, 0xE0202228, 0xE8141518, Shader.TileMode.CLAMP)
+                : new LinearGradient(0, b.top, 0, b.bottom, Su.Pal.CARD_T, Su.Pal.CARD_B, Shader.TileMode.CLAMP);
     }
 
     @Override public void draw(Canvas c) {
@@ -80,7 +93,7 @@ final class GlassDrawable extends Drawable {
     private boolean refracted(Canvas c, Rect b) {
         try {
             int w = b.width(), h = b.height();
-            if (effGen != Glass.Look.gen) pad = Glass.Look.pad(host.getContext());
+            if (effGen != Glass.Look.gen) pad = blurPx >= 0 ? Su.dp(host.getContext(), 10) + blurPx : Glass.Look.pad(host.getContext());
             int pw = (int) Math.ceil(w + 2 * pad), ph = (int) Math.ceil(h + 2 * pad);
             if (node == null) node = new RenderNode("switchu-glass-drawable");
             node.setPosition(0, 0, pw, ph);
@@ -89,10 +102,8 @@ final class GlassDrawable extends Drawable {
             if (effGen != Glass.Look.gen || effW != w || effH != h) {
                 RenderEffect effect = null;
                 if (!failed) {
-                    try {
-                        if (agsl == null) agsl = new RuntimeShader(Glass.AGSL);
-                        effect = Glass.Look.effect(host.getContext(), agsl, w, h, pad, Math.min(radii[0], Math.min(w, h) / 2f), true);
-                    } catch (Throwable t) { failed = true; android.util.Log.w("switchu", "glass shader: " + t); }
+                    try { effect = Glass.cachedEffect(host.getContext(), w, h, pad, Math.min(radii[0], Math.min(w, h) / 2f), true, -1, blurPx); }
+                    catch (Throwable t) { failed = true; android.util.Log.w("switchu", "glass shader: " + t); }
                 }
                 if (effect == null) { float bl = Math.max(1f, Glass.Look.blur(host.getContext(), true)); effect = RenderEffect.createBlurEffect(bl, bl, Shader.TileMode.CLAMP); }
                 node.setRenderEffect(effect);

@@ -37,6 +37,7 @@ A game's save is in `Android/data/<app>/files/saves/<title ID>` (and its device 
 - **To another phone:** Back up saves, copy the backup folder or `.zip` over, and use **Import save** there.
 - **To a new app version:** an update keeps the app's storage, so the save stays. Only a save from version 0.1.0 or older, in `Switch2/saves/<title ID>/`, is copied in once at the game's next start.
 - **Between two apps on one phone** (each has its own storage): Back up in one, Import in the other.
+- **From Peanuts Native** (SwitchUNative): Peanuts Native keeps its saves in its own app folder (`Android/data/dev.nxnative.android.peanuts/files/saves/<title ID>`), which Android lets no other app read without root. In Peanuts Native, use the game's **Back up saves** (with All files access the backup goes beside the game, under `save-backups`). Then, in SwitchUNative, the game's Saves area has **From Peanuts Native**: it restores the newest Peanuts Native backup it finds (the current save is backed up first). **Settings > Cheats & saves > Copy saves from Peanuts Native** does this for every game that has one. A save Peanuts Native 0.1.0 or older kept beside the game (`saves/<title ID>`) is found too.
 
 ## What uninstalling deletes
 

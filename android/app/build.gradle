@@ -53,6 +53,9 @@ def dirty = gitOut(['status', '--porcelain', '--untracked-files=no']) ? '+dirty'
 // -PnxVersion) and "peanuts-native-<version>-dev" for every other build, <version> then being the one in work (peanuts/VERSION, unless -PnxVersion names one).
 // The commit stays in each log's "nxnative <version> (<commit>)" line. Empty for any other app
 def peanutsVersionFile = file('../../peanuts/VERSION')
+// SWITCHU: SwitchUNative's own version (switchu/VERSION), shown in the app; versionName stays the Peanuts version it is built on
+def suVersionFile = file('../../switchu/VERSION')
+def suVersion = suVersionFile.isFile() ? suVersionFile.text.trim() : '0.0.0'
 def peanutsVersion = providers.gradleProperty('nxVersion').getOrElse(peanutsVersionFile.isFile() ? peanutsVersionFile.text.trim() : '0.0.0')
 def nxPeanutsId = nxApp == 'peanuts' ? "peanuts-native-${peanutsVersion}" + (nxRelease ? '' : '-dev') : ''
 if (nxAppId == 'switchu') nxPeanutsId = nxPeanutsId.replace('peanuts-native', 'switchunative')   // SWITCHU: SwitchUNative names its own builds (the overlay, Settings › About): switchunative-<version>-dev
@@ -403,6 +406,7 @@ android {
         // PEANUTS: one string literal per game, joined when the class loads: one literal of all of them passed javac's 65,535-byte limit for a constant
         // ("constant string too long") at 87 games
         buildConfigField 'String', 'NX_PROFILES', 'String.join("\\n", new String[] {' + nxProfiles.split(java.util.regex.Pattern.quote('\\n')).collect { "\"$it\"" }.join(', ') + '})'
+        buildConfigField 'String', 'SU_VERSION', "\"$suVersion\""   // SWITCHU
         buildConfigField 'String', 'NX_COMMIT', "\"${commit ?: 'unknown'}\""
         buildConfigField 'String', 'NX_BRANCH', "\"${branch ?: 'unknown'}\""
         buildConfigField 'String', 'NX_DIRTY', "\"${commit ? dirty : ''}\""

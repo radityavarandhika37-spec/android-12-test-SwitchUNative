@@ -184,6 +184,27 @@ public final class LibrarySettings {
         PUi.Setting quick = new PUi.Setting(a, "", "Quick menu button", null).chevron(a).value(QuickButton.label(a));
         quick.view.setOnClickListener(v -> QuickButton.row(a, () -> quick.value(QuickButton.label(a))));
         card.addView(quick.view);
+        // SWITCHU: smooth frame pacing (dev.nxnative.android.SmoothPacing; SettingsSections puts the row under Graphics › Speed)
+        PUi.Setting smooth = new PUi.Setting(a, "", "Smooth frame pacing", null).value("A steady 120, 60, 40 or 30 fps when a game cannot keep its cap")
+                .toggle(a, dev.nxnative.android.SmoothPacing.on(a), (b, on) -> { Feel.toggled(b, on); dev.nxnative.android.SmoothPacing.on(a, on); });
+        smooth.view.setOnClickListener(v -> smooth.toggle.toggle());
+        card.addView(smooth.view);
+        // SWITCHU begin: fast forward (dev.nxnative.android.FastForward; SettingsSections puts the rows under Controls › Fast forward)
+        PUi.Setting ffKey = new PUi.Setting(a, "", "Fast forward button", null).chevron(a).value(FastForwardUi.keyLabel(a));
+        ffKey.view.setOnClickListener(v -> FastForwardUi.keyRow(a, () -> ffKey.value(FastForwardUi.keyLabel(a))));
+        card.addView(ffKey.view);
+        PUi.Setting ffSpeed = new PUi.Setting(a, "", "Fast forward speed", null).chevron(a).value(FastForwardUi.speedLabel(a));
+        ffSpeed.view.setOnClickListener(v -> FastForwardUi.speedRow(a, () -> ffSpeed.value(FastForwardUi.speedLabel(a))));
+        card.addView(ffSpeed.view);
+        PUi.Setting ffHold = new PUi.Setting(a, "", "Hold to fast forward", null).value("Fast forward lasts while the button is held; off, a press turns it on or off")
+                .toggle(a, dev.nxnative.android.FastForward.hold(a), (b, on) -> { Feel.toggled(b, on); dev.nxnative.android.FastForward.hold(a, on); ffKey.value(FastForwardUi.keyLabel(a)); });
+        ffHold.view.setOnClickListener(v -> ffHold.toggle.toggle());
+        card.addView(ffHold.view);
+        PUi.Setting ffLight = new PUi.Setting(a, "", "Lighter while fast", null).value("Handheld mode and 30 fps while it fast-forwards, for more speed")
+                .toggle(a, dev.nxnative.android.FastForward.light(a), (b, on) -> { Feel.toggled(b, on); dev.nxnative.android.FastForward.light(a, on); });
+        ffLight.view.setOnClickListener(v -> ffLight.toggle.toggle());
+        card.addView(ffLight.view);
+        // SWITCHU end
         // The app's own update (dev.peanuts.update.Updates; SettingsSections puts the rows under App › Updates): a newer version that is known, and what this one brought
         if (dev.peanuts.update.Updates.offer() != null) {
             PUi.Setting up = new PUi.Setting(a, "", "App update", Haptics.on(Haptics.Word.TICK, v -> UpdatePage.open(a))).chevron(a);

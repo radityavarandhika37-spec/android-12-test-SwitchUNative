@@ -42,6 +42,7 @@ public final class CheatsBridge {
 
     /** Request codes: a cheat file (.txt, .zip), a cheat folder, an export, an export to import (60 to 73: LibrarySettings and its neighbours; 80 to 82: CheatsUi's) */
     public static final int REQ_FILE = 83, REQ_FOLDER = 84, REQ_EXPORT = 85, REQ_IMPORT_ZIP = 86;
+    public static final int REQ_IMPORT_ANY = 87;   // SWITCHU: Settings › Cheats › Import custom cheat (any game)
     private static Game pendingFor;
     private static Runnable pendingAgain;
 
@@ -253,6 +254,10 @@ public final class CheatsBridge {
 
     /** LibrarySettings.result (PEANUTS): the documents of the sheet's pickers; true when the request was one of them */
     public static boolean result(Activity act, int request, int result, Intent data) {
+        if (request == REQ_IMPORT_ANY) {   // SWITCHU: Settings › Cheats › Import custom cheat
+            if (result == Activity.RESULT_OK && data != null && data.getData() != null && act instanceof MainActivity) importAnyTaken((MainActivity) act, data.getData());
+            return true;
+        }
         if (request < REQ_FILE || request > REQ_IMPORT_ZIP) return false;
         Game g = pendingFor;
         Runnable again = pendingAgain;
@@ -330,5 +335,63 @@ public final class CheatsBridge {
         }
         if (added.isEmpty()) { Toast.makeText(a, "Imported already: " + String.join(", ", same) + ".", Toast.LENGTH_LONG).show(); return; }
         Toast.makeText(a, a.getString(R.string.cheats_imported, String.join(", ", added)), Toast.LENGTH_LONG).show();
+    }
+
+    /** SWITCHU: the built-in database's cheat files of this game for other builds (build → file): CheatsPage offers them, untested, for this build */
+    public static Map<String, File> otherVersionCheats(String titleId, Set<String> builds) { return CheatsDb.otherBuilds(titleId, builds); }
+
+    // ---- SWITCHU: Settings › Cheats › Import custom cheat ----
+
+    /** A cheat file (.txt) or a zip of them (Atmosphère, Eden, Ryujinx layouts), for whichever listed games it fits */
+    static void importAny(MainActivity a) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"text/plain", "application/zip", "application/x-zip-compressed", "application/octet-stream"});
+        pick(a, i, REQ_IMPORT_ANY);
+    }
+
+    /** The picked file read once, then kept as a source of every listed game whose build it is for; a file for another build is refused, as Cheat files does */
+    private static void importAnyTaken(MainActivity a, Uri doc) {
+        new Thread(() -> {
+            String msg; boolean bad = false;
+            try {
+                String name = "Imported";
+                try (android.database.Cursor c = a.getContentResolver().query(doc, new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+                }
+                List<CheatImport.In> files; List<String> paths = new ArrayList<>();
+                try (InputStream in = a.getContentResolver().openInputStream(doc)) {
+                    if (in == null) throw new IOException("the file cannot be opened");
+                    if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) files = CheatImport.fromZip(in, paths);
+                    else {
+                        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); byte[] b = new byte[16384];
+                        for (int n; (n = in.read(b)) > 0; ) { o.write(b, 0, n); if (o.size() > CheatImport.MAX_FILE) throw new IOException("it is larger than a cheat file"); }
+                        files = new ArrayList<>(); files.add(new CheatImport.In(name, o.toByteArray())); paths.add(name);
+                    }
+                }
+                String hint = name.replaceFirst("(?i)\\.(txt|zip)$", "");
+                List<String> added = new ArrayList<>(); java.util.Set<String> other = new java.util.TreeSet<>();
+                long now = System.currentTimeMillis();
+                for (Game g : Game.load(a)) {
+                    Set<String> builds = builds(g.titleId, g.packDir);
+                    if (builds.isEmpty()) continue;
+                    CheatImport.Found f = CheatImport.read(files, paths, g.titleId, builds, hint);
+                    if (f.mod || f.forGame.isEmpty()) continue;
+                    File folder = folder(a, g.titleId);
+                    for (Map.Entry<String, Map<String, String>> e : f.sources().entrySet()) {
+                        CheatSources.Source had = null;
+                        for (Map.Entry<String, String> file : e.getValue().entrySet()) if (builds.contains(file.getKey())) had = CheatSources.sameAs(folder, file.getKey(), file.getValue());
+                        if (had == null) { CheatSources.add(folder, e.getKey(), CheatSources.FROM_FILE, e.getValue(), now++); added.add(g.name); }
+                    }
+                }
+                if (added.isEmpty()) {
+                    for (CheatImport.In in : files) { CheatImport.Found f = CheatImport.read(java.util.Collections.singletonList(in), paths, null, java.util.Collections.emptySet(), hint); for (CheatImport.Hit h : f.otherVersion) other.add(h.bid); }
+                    bad = true;
+                    msg = "No game in your library is the build " + (other.isEmpty() ? "this file is for" : String.join(", ", other)) + ". Cheat files are made for one build "
+                            + "of a game (its file name is the build ID) and write the wrong places on another, so nothing was imported.";
+                } else msg = "Cheats added for " + String.join(", ", new java.util.LinkedHashSet<>(added)) + ". Turn them on in the game's Mods & Cheats, or in the Quick menu while it runs.";
+            } catch (IOException | RuntimeException e) { bad = true; msg = "Not imported: " + e.getMessage(); }
+            String m = msg; boolean fb = bad;
+            a.runOnUiThread(() -> { if (fb) a.error(m); else Toast.makeText(a, m, Toast.LENGTH_LONG).show(); });
+        }, "su-cheat-import").start();
     }
 }

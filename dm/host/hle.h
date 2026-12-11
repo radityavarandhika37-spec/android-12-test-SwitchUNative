@@ -34,6 +34,8 @@ extern void (*dm_fontll_leave)(void *slot);
 void dm_thread_service_connect(void);   // an HLE call that stands for connecting to a service on Horizon: threads started so far get to run (hle_thread.c)
 void dm_thread_service_request(void);   // an HLE call that is a blocking service request on Horizon: the caller gives up its core (hle_thread.c)
 uint64_t guest_ns(void);              // Guest clock (hle_os.c; does not advance while frozen, guest_clock_freeze)
+int dm_speed_pct(void);               // SWITCHU: fast forward: the guest's time runs at this percent of real time (100 normal; hle_os.c)
+uint64_t dm_speed_host_ns(uint64_t guest_span_ns);   // SWITCHU: a span of guest time as the host waits it out (shorter while fast-forwarding)
 int dm_detclock_enabled(void);
 void dm_guest_clock_advanced(void);
 uint64_t dm_guest_frame(void);        // Incremented each time the host presents a frame; unaffected by machine load
@@ -81,6 +83,7 @@ static inline int dm_fps_elapsed_step(void) {
 }
 int dm_movie_playing(void);   // hle_movie.c: a video decoder of the SDK's movie library handed out a picture in the last half second (the frame step then holds 30 fps)
 void dm_audio_suspend(int on);
+void dm_audio_fast(int on);   // SWITCHU: fast forward mutes the outputs (hle_audio.c)
 uint64_t dm_audio_render_calls(void);   // Cumulative sound card callback count (the silent sink is not counted)
 void dm_audio_reset(void);   // iOS media services reset: recreate the AudioUnits (hle_audio.c)
 // An nn::gs::NativeSyncHandle (16 bytes, magic first) the host made that never signals: GameChat's camera pictures, which never come (no camera; hle_misc.c). nn::gs::TryWaitNativeSync (hle_codec_video.c) reads it as not reached

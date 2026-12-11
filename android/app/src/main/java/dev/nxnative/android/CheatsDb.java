@@ -35,7 +35,7 @@ import javax.net.ssl.HttpsURLConnection;
 public final class CheatsDb {
     private CheatsDb() {}
 
-    private static final String TAG = "cheatsdb", ASSET = "cheats_db.zip", VERSION = "VERSION", TITLES = "titles.txt";
+    private static final String TAG = "cheatsdb", ASSET = "cheats_db.zip", VERSION = "VERSION", TITLES = "titles.txt", INDEX = "index.tsv";
     static final String SOURCE = "https://github.com/HamletDuFromage/switch-cheats-db/releases/latest/download/";
     private static final Pattern BUILD = Pattern.compile("([0-9A-Fa-f]{16})/([0-9A-Fa-f]{16})\\.txt"),
             SOURCE_BUILD = Pattern.compile("(?:contents/)?([0-9A-Fa-f]{16})/cheats/([0-9A-Fa-f]{16})\\.txt");
@@ -55,6 +55,22 @@ public final class CheatsDb {
         if (r == null || build == null || build.length() < 16) return null;
         File f = new File(r, build.substring(0, 16).toUpperCase(Locale.ROOT) + ".txt");
         return f.isFile() ? f : null;
+    }
+
+    /** The database's files of this title for builds other than these (build → its file), from index.tsv; empty when it has none */
+    static java.util.Map<String, File> otherBuilds(String titleId, Set<String> mine) {
+        java.util.Map<String, File> out = new java.util.TreeMap<>();
+        File r = root;
+        if (r == null || titleId == null) return out;
+        try {
+            for (String l : new String(Files.readAllBytes(new File(r, INDEX).toPath()), StandardCharsets.UTF_8).split("\n")) {
+                String[] c = l.split("\t");
+                if (c.length != 2 || !c[0].equalsIgnoreCase(titleId) || mine != null && mine.contains(c[1])) continue;
+                File f = file(c[1]);
+                if (f != null) out.put(c[1], f);
+            }
+        } catch (IOException | RuntimeException ignored) { }
+        return out;
     }
 
     /** Whether the database has a file for any of these builds */
@@ -89,6 +105,17 @@ public final class CheatsDb {
         }, "cheatsdb").start();
     }
 
+    /** Settings › Cheats › Install preloaded cheats: the cheats that came with this APK, installed again */
+    static void reinstall(Context c, Consumer<String> done) {
+        Context app = c.getApplicationContext(); Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            String msg;
+            try { installBundled(app, true); msg = count() > 0 ? "Preloaded cheats installed: " + count() + " cheat files (" + version() + ")" : "This app version has no preloaded cheats"; }
+            catch (IOException | RuntimeException e) { msg = "Not installed: " + e.getMessage(); }
+            String m = msg; main.post(() -> done.accept(m));
+        }, "cheatsdb").start();
+    }
+
     /** Check now (Settings): done gets a line for the player on the main thread */
     static void checkNow(Context c, Consumer<String> done) {
         Context app = c.getApplicationContext();
@@ -107,22 +134,26 @@ public final class CheatsDb {
     }
 
     /** The APK's snapshot, extracted when the installed database is older (or missing) */
-    static void installBundled(Context c) throws IOException {
+    static void installBundled(Context c) throws IOException { installBundled(c, false); }
+
+    /** force: the APK's snapshot even when the installed database is newer (Settings › Cheats › Install preloaded cheats) */
+    static void installBundled(Context c, boolean force) throws IOException {
         synchronized (LOCK) {
             byte[] zip;
             try (InputStream in = c.getAssets().open(ASSET)) { zip = readAll(in); } catch (IOException e) { return; }   // an APK built without the database
             String have = version(), bundled = bundledVersion(zip);
-            if (bundled == null || have.compareTo(bundled) >= 0) return;
-            Set<String> titles = new HashSet<>();
+            if (bundled == null || !force && have.compareTo(bundled) >= 0 && new File(root, INDEX).isFile()) return;   // (an install from before index.tsv: once more)
+            Set<String> titles = new HashSet<>(); StringBuilder index = new StringBuilder();
             File tmp = fresh(c);
             try (ZipInputStream z = new ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
                 for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
                     String n = e.getName();
                     if (n.equals(VERSION) || n.equals(TITLES)) { write(new File(tmp, n), readAll(z)); continue; }
                     Matcher m = BUILD.matcher(n);
-                    if (m.matches()) { write(new File(tmp, m.group(2).toUpperCase(Locale.ROOT) + ".txt"), readAll(z)); titles.add(m.group(1)); }
+                    if (m.matches()) { write(new File(tmp, m.group(2).toUpperCase(Locale.ROOT) + ".txt"), readAll(z)); titles.add(m.group(1)); index.append(m.group(1).toUpperCase(Locale.ROOT)).append('\t').append(m.group(2).toUpperCase(Locale.ROOT)).append('\n'); }
                 }
             }
+            write(new File(tmp, INDEX), index.toString().getBytes(StandardCharsets.UTF_8));
             swap(tmp);
             Log.i(TAG, "bundled database " + bundled + " installed (" + count() + " files, " + titles.size() + " games)");
         }
@@ -138,16 +169,17 @@ public final class CheatsDb {
             if (titles.isEmpty()) throw new IOException("no list of supported games (the app's database is missing)");
             byte[] zip = get(SOURCE + "contents.zip", 64L * 1024 * 1024);
             File tmp = fresh(c);
-            int n = 0;
+            int n = 0; StringBuilder index = new StringBuilder();
             try (ZipInputStream z = new ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
                 for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
                     Matcher m = SOURCE_BUILD.matcher(e.getName());
-                    if (m.matches() && titles.contains(m.group(1).toUpperCase(Locale.ROOT))) { write(new File(tmp, m.group(2).toUpperCase(Locale.ROOT) + ".txt"), readAll(z)); n++; }
+                    if (m.matches() && titles.contains(m.group(1).toUpperCase(Locale.ROOT))) { write(new File(tmp, m.group(2).toUpperCase(Locale.ROOT) + ".txt"), readAll(z)); n++; index.append(m.group(1).toUpperCase(Locale.ROOT)).append('\t').append(m.group(2).toUpperCase(Locale.ROOT)).append('\n'); }
                 }
             }
             if (n == 0) throw new IOException("the download holds no cheats for the supported games");
             write(new File(tmp, VERSION), (latest + "\n").getBytes(StandardCharsets.UTF_8));
             write(new File(tmp, TITLES), String.join("\n", titles).concat("\n").getBytes(StandardCharsets.UTF_8));
+            write(new File(tmp, INDEX), index.toString().getBytes(StandardCharsets.UTF_8));
             swap(tmp);
             return latest;
         }

@@ -4983,6 +4983,25 @@ def pn_split():   # PEANUTS: dm/peanuts/reuse/split_reuse.py (issue #120): the s
     import split_reuse
     return split_reuse
 
+# SWITCHU begin: one copy in memory of a shader that several files hold
+CANON = {}   # key → (control section, code area) of the first copy the scan's results brought (share_copies)
+
+def share_copies(results):
+    """The scan's results of different files each hold their own copy of every shader they share, and the parent keeps every file's result until the tables are
+    made: Metroid Prime 4: Beyond's world .pak files repeat the shared materials, and the phone's split of its 145 files ran out of memory (MemoryError at 129 of
+    145 files on a 24 GB phone, GitHub issue #2). A copy whose bytes equal the first one's now points at the first one's bytes, so the duplicate is freed as soon
+    as its result arrives. Only references change: every table and the package stay byte for byte the same. Returns results"""
+    for res in results:
+        uniq = res[1] if isinstance(res, tuple) and len(res) > 1 else None
+        if not isinstance(uniq, dict): continue
+        for k, e in uniq.items():
+            if not (isinstance(e, tuple) and len(e) >= 4): continue
+            c = CANON.get(k)
+            if c is None: CANON[k] = (e[2], e[3])
+            elif (c[0] is not e[2] or c[1] is not e[3]) and c[0] == e[2] and c[1] == e[3]: uniq[k] = e[:2] + c + e[4:]
+    return results
+# SWITCHU end
+
 def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None):   # PEANUTS: pn (split_reuse.Context)
     """scan_file over jobs in the pool, the results in job order, with a 'progress: <done>/<total>' line at most twice a second (the NSP script shows it as
     the stage's count). The count is of the jobs finished in any order: counted in order it would stall behind one slow archive range while the others finish.
@@ -4990,7 +5009,7 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None):   # PEANUTS:
     cache = cache or ScanCache(None)
     if pn: pn.fill(cache, jobs, start, chunk)   # PEANUTS: kept results of unchanged files into the cache (split_reuse.py)
     batches = pn.batches(jobs, start, chunk, cache) if pn and not pn.off else [(start + i, jobs[i:i + chunk]) for i in range(0, len(jobs), chunk)]   # PEANUTS: pn: each kept job a batch of its own
-    kept = {first: r for first, b in batches if (r := cache.cached(first, len(b))) is not None}
+    kept = {first: share_copies(r) for first, b in batches if (r := cache.cached(first, len(b))) is not None}   # SWITCHU: share_copies
     done, shown = start + sum(len(r) for r in kept.values()), 0.0
     if kept: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
     todo = [(first, b) for first, b in batches if first not in kept]
@@ -4999,7 +5018,7 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None):   # PEANUTS:
             global AT
             for first, b in todo:
                 AT = (done, total)
-                kept[first] = r = scan_batch(b); cache.add(first, r); done += len(b)
+                kept[first] = r = share_copies(scan_batch(b)); cache.add(first, r); done += len(b)   # SWITCHU: share_copies
                 if done == start + len(jobs) or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
         else:
             futures = {ex.submit(scan_batch_spilled, b): first for first, b in todo}
@@ -5007,7 +5026,7 @@ def pooled(ex, jobs, total, start=0, chunk=1, cache=None, pn=None):   # PEANUTS:
             while pending:   # a timed wait, not as_completed: the count is shown every half second even while one slow range is all that is left
                 finished, pending = cf.wait(pending, timeout=0.5, return_when=cf.FIRST_COMPLETED)
                 for f in finished:   # each result into the cache as it comes
-                    kept[futures[f]] = r = unspill(f.result()); cache.add(futures[f], r); done += len(r)
+                    kept[futures[f]] = r = share_copies(unspill(f.result())); cache.add(futures[f], r); done += len(r)   # SWITCHU: share_copies
                 if not pending or time.monotonic() - shown >= 0.5: print(f'progress: {done}/{total}', flush=True); shown = time.monotonic()
     finally:
         AT = None

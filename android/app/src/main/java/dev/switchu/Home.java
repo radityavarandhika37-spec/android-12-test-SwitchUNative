@@ -88,18 +88,21 @@ final class Home extends FrameLayout {
         android.content.res.Configuration cf = getResources().getConfiguration();
         boolean two = "shelf".equals(Su.prefs(a).getString("home_layout", "carousel"));
         float h = cf.screenHeightDp, w = cf.screenWidthDp;
-        float t = Math.min(h * (two ? 0.2f : 0.27f), w * (two ? 0.12f : 0.16f));
+        float t = h > w ? Math.min(h * (two ? 0.13f : 0.18f), w * (two ? 0.24f : 0.3f))   // portrait: tiles by the width, three across and the next peeking in
+                : Math.min(h * (two ? 0.2f : 0.27f), w * (two ? 0.12f : 0.16f));
         int scale = Su.prefs(a).getInt("tile_scale", 100);
         return (int) Math.max(two ? 72 : 88, Math.min(two ? 120 : 160, t) * scale / 100f);
     }
 
     private void build() {
         removeAllViews();
+        builtFor = getResources().getConfiguration().orientation;
         Context c = a;
         hero = new Hero(c);
         boolean showHero = Su.prefs(c).getBoolean("home_hero", true);
         android.content.res.Configuration cf = getResources().getConfiguration();
-        addView(hero, Su.fl(Su.MATCH, Su.dp(c, cf.screenHeightDp * 0.64f), Gravity.TOP));
+        boolean port = cf.screenHeightDp > cf.screenWidthDp;   // portrait: a shorter hero, the shelf higher, the hints above the dock (not over it)
+        addView(hero, Su.fl(Su.MATCH, Su.dp(c, cf.screenHeightDp * (port ? 0.46f : 0.64f)), Gravity.TOP));
         hero.setVisibility(showHero ? VISIBLE : GONE);
 
         Glass.Back.layer(hero);   // the glass on Home bends the hero art as well as the background
@@ -165,14 +168,21 @@ final class Home extends FrameLayout {
         LinearLayout.LayoutParams elp = Su.ll(Su.WRAP, Su.WRAP);
         elp.gravity = Gravity.CENTER_HORIZONTAL;
         column.addView(empty, elp);
+        if (port) column.addView(new View(c), Su.ll(Su.MATCH, 0, 0.6f));   // the room below the shelf as well as above
 
         FrameLayout bottom = new FrameLayout(c);
         bottom.setClipChildren(false);
         bottom.setPadding(Su.dp(c, 16), Su.dp(c, 10), Su.dp(c, 16), Su.dp(c, 12));
         dock = new Dock(c);
+        FrameLayout hints = port ? new FrameLayout(c) : bottom;
+        hints.setClipChildren(false);
+        hints.addView(Kit.hints(c, "X", "Details", (Runnable) this::details), Su.fl(Su.WRAP, Su.WRAP, Gravity.START | Gravity.BOTTOM));
+        hints.addView(Kit.hints(c, "A", "Play", (Runnable) this::activate, "Y", "Menu", (Runnable) this::menu), Su.fl(Su.WRAP, Su.WRAP, Gravity.END | Gravity.BOTTOM));
+        if (port) {
+            hints.setPadding(Su.dp(c, 16), 0, Su.dp(c, 16), 0);
+            column.addView(hints, Su.ll(Su.MATCH, Su.WRAP));
+        }
         bottom.addView(dock, Su.fl(Su.WRAP, Su.WRAP, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
-        bottom.addView(Kit.hints(c, "X", "Details", (Runnable) this::details), Su.fl(Su.WRAP, Su.WRAP, Gravity.START | Gravity.BOTTOM));
-        bottom.addView(Kit.hints(c, "A", "Play", (Runnable) this::activate, "Y", "Menu", (Runnable) this::menu), Su.fl(Su.WRAP, Su.WRAP, Gravity.END | Gravity.BOTTOM));
         column.addView(bottom, Su.ll(Su.MATCH, Su.WRAP));
     }
 
@@ -299,7 +309,23 @@ final class Home extends FrameLayout {
         }
     }
 
-    void restyle() { String keep = selId; build(); selId = keep; loadedOnce = false; games = new ArrayList<>(); refresh(); if (!isPaused) status.start(); }
+    // SWITCHU: Home is built for one shape of the window (the hero's height, the tiles, where the hints go): a turn between portrait and landscape builds it again
+    private int builtFor = -1;
+    @Override protected void onConfigurationChanged(android.content.res.Configuration nc) {
+        super.onConfigurationChanged(nc);
+        if (builtFor != -1 && nc.orientation != builtFor) post(this::restyle);
+    }
+
+    void restyle() {
+        String keep = selId;
+        build();   // every view new: the still a page showed over went with them
+        selId = keep; loadedOnce = false; games = new ArrayList<>(); refresh(); if (!isPaused) status.start();
+        if (isCovered) {   // still under a page (Studio): blurred live until it closes, as before the still was taken
+            still = null; hidden.clear(); shooting = false;
+            hero.motion(false);
+            setRenderEffect(RenderEffect.createBlurEffect(Su.dp(a, 18), Su.dp(a, 18), Shader.TileMode.CLAMP));
+        }
+    }
 
     // ---- The games ----
 
@@ -539,7 +565,18 @@ final class Home extends FrameLayout {
 
         @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
             super.onSizeChanged(w, h, ow, oh);
-            mask.setShader(new LinearGradient(0, 0, 0, h, new int[] { 0xFF000000, 0xFF000000, 0x99000000, 0x00000000 }, new float[] { 0f, 0.42f, 0.72f, 1f }, Shader.TileMode.CLAMP));
+            Shader fade = new LinearGradient(0, 0, 0, h, new int[] { 0xFF000000, 0xFF000000, 0x99000000, 0x00000000 }, new float[] { 0f, 0.42f, 0.72f, 1f }, Shader.TileMode.CLAMP);
+            android.content.SharedPreferences p = Su.prefs(getContext());
+            if ("anim".equals(p.getString("bg_type", "anim")) && "cubes".equals(p.getString("bg_style", ""))) {
+                // the Cubes background: a soft window in the art where the cubes turn (CubeScene's backdrop layout), so they glow through it
+                View home = (View) getParent();
+                int H = home != null && home.getHeight() > 0 ? home.getHeight() : Math.round(h / 0.64f);
+                boolean port = H > w;
+                float cx = w * (port ? 0.5f : 0.62f), cy = H * (port ? 0.75f : 0.46f), r = Math.min(w, H) * 0.16f * 3.4f;
+                Shader hole = new android.graphics.RadialGradient(cx, cy, r, new int[] { 0x30000000, 0x70000000, 0xFF000000 }, new float[] { 0f, 0.55f, 1f }, Shader.TileMode.CLAMP);
+                fade = new android.graphics.ComposeShader(fade, hole, android.graphics.PorterDuff.Mode.DST_IN);
+            }
+            mask.setShader(fade);
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) logo.getLayoutParams();
             int side = (int) (w * 0.27f), vert = (int) (h * 0.2f);
             lp.setMargins(side, vert, side, (int) (h * 0.36f));

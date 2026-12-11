@@ -91,9 +91,10 @@ class Counting(unittest.TestCase):
         self.assertIn('!ValueAnimator.areAnimatorsEnabled()', crack)
 
     def test_one_peanut(self):
-        """PrepareCover, About and the background crack draw the same peanut"""
-        for f in ('PrepareCover.java', 'CrackedPeanut.java', 'Crack.java'):
+        """About and the background crack draw the same peanut (SWITCHU: PrepareCover shows dev.switchu.CubeScene instead)"""
+        for f in ('CrackedPeanut.java', 'Crack.java'):
             self.assertIn('PeanutArt', (UI / f).read_text(encoding='utf-8'), f)
+        self.assertIn('dev.switchu.CubeScene', (UI / 'PrepareCover.java').read_text(encoding='utf-8'))
         self.assertNotIn('cubicTo', (UI / 'PrepareCover.java').read_text(encoding='utf-8'), 'the shell is PeanutArt\'s only')
         breath = (UI / 'CrackedPeanut.java').read_text(encoding='utf-8')
         self.assertIn('deg = 24.5f - 2.5f * (float) Math.cos', breath, 'opens and closes calmly, no rocking')

@@ -26,7 +26,6 @@ final class SetupPeanut extends View {
     private static float shownCrack;      // how far the seam has run: a peanut made again starts there
     private static long endStart;         // when the end began (uptime), 0 before it
     private static float endFrom;         // how far the seam had run then
-    private final PeanutArt art = new PeanutArt();
     private float target;
     private boolean open;
     private float crackT, swing, deg, shellDrop, dropTop, dropBottom;
@@ -35,7 +34,6 @@ final class SetupPeanut extends View {
 
     SetupPeanut(Context c) {
         super(c);
-        setLayerType(LAYER_TYPE_SOFTWARE, null);   // clipPath of the halves, on every device (as About's)
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         crackT = target = shownCrack;
     }
@@ -147,12 +145,10 @@ final class SetupPeanut extends View {
         super.onDetachedFromWindow();
     }
 
+    /** SWITCHU: SwitchUNative's mark in place of the peanut: the ring round the app's tile fills as the seam ran, and the end swells it */
     @Override protected void onDraw(Canvas c) {
-        float s = (disc > 0 ? disc : Math.min(getWidth(), getHeight()) / ROOM) / 108f;
-        c.save();
-        c.translate(getWidth() / 2f - 54 * s, getHeight() / 2f - 56 * s);
-        c.scale(s, s);
-        art.draw(c, crackT, swing, deg, 255, shellDrop, dropTop, dropBottom);
-        c.restore();
+        float s = disc > 0 ? disc : Math.min(getWidth(), getHeight()) / ROOM;
+        dev.switchu.LogoMark.paint(c, getContext(), getWidth() / 2f, getHeight() / 2f, s, crackT, swing, (SystemClock.uptimeMillis() % 100000L) / 1000f);
+        if (isAttachedToWindow() && moves()) postInvalidateDelayed(33);   // the sheen crossing the tile
     }
 }

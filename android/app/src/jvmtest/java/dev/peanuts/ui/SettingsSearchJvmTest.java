@@ -45,7 +45,7 @@ public final class SettingsSearchJvmTest {
         eq("[]", find("  "));
         // the title first: a title that starts with the words, then one that has them, then a row whose text has them
         eq("[Upscaler, Tester settings]", find("upscaler"));
-        eq("[Frame rate cap, Dynamic resolution, Overlay]", find("frame rate"));
+        eq("[Frame rate cap, Smooth frame pacing, Overlay, Dynamic resolution]", find("frame rate"));   // SWITCHU: Smooth frame pacing; Dynamic resolution is a Fine-tuning row (after Graphics)
         eq("[Keys]", find("prod.keys"));   // what it does
         eq("[Console mode, Keys, Firmware, Time of day, Users, Miis]", find("console"));   // a title first, then the section Console, then what the rows do
         eq("[GPU driver, Graphics driver notice, Readiness check, Graphics self-test, ADB control (debug)]", find("driver"));   // PEANUTS: Smooth Experience's part (a title)

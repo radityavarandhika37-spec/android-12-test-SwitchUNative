@@ -56,7 +56,8 @@ public final class Rail {
         this.content = rows;
         sheet.removeAllViews();
         sheet.setOrientation(LinearLayout.HORIZONTAL);
-        sheet.setBackgroundColor(Look.SHEET);
+        Look.accent(c);
+        sheet.setBackground(dev.switchu.GameGlass.sheet(sheet, 22, game == null));   // SWITCHU: frosted liquid glass over the game
 
         box = new FrameLayout(c) {
             // Right from the rail goes into the rows beside it (the first one in sight), not to the header's Back (the nearer one by the default search)
@@ -67,7 +68,7 @@ public final class Rail {
         };
         box.setBackgroundColor(Look.RAIL);
         block = new View(c);
-        block.setBackgroundColor(Look.PEANUT);
+        block.setBackground(new android.graphics.drawable.InsetDrawable(Look.gradient(Look.dp(c, 12)), Look.dp(c, 6), Look.dp(c, 3), Look.dp(c, 6), Look.dp(c, 3)));   // SWITCHU: the selected tab in the accent
         block.setVisibility(View.INVISIBLE);
         box.addView(block, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, itemHeight()));
         LinearLayout column = new LinearLayout(c);
@@ -413,11 +414,7 @@ public final class Rail {
 
     private Drawable ring() {
         if (ring == null) {
-            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-            g.setStroke(Look.dp(c, 2), Look.YELLOW);
-            g.setColor(0x14FFD54F);
-            g.setCornerRadius(Look.dp(c, 12));
-            ring = new android.graphics.drawable.InsetDrawable(g, Look.dp(c, 9), Look.dp(c, 5), Look.dp(c, 9), Look.dp(c, 5));
+            ring = new android.graphics.drawable.InsetDrawable(Look.ring(c, 12, 2, 0x1A), Look.dp(c, 9), Look.dp(c, 5), Look.dp(c, 9), Look.dp(c, 5));
         }
         return ring;
     }

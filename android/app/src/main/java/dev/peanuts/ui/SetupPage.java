@@ -370,7 +370,7 @@ final class SetupPage {
         List<View> buttons = new ArrayList<>();
         if (s == Step.WELCOME && wide) page.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
         if (s == Step.DONE && !wide) page.setPadding(0, PUi.dp(a, 14), 0, 0);
-        String over = s == Step.WELCOME ? "Welcome" : s == Step.DONE ? "All set" : place(s);
+        String over = s == Step.WELCOME ? "Welcome to SwitchUNative" : s == Step.DONE ? "All set" : place(s);
         LinearLayout head = PUi.row(a);   // Back and the step's number on one line: a short screen keeps its height for the step
         head.setGravity(Gravity.CENTER_VERTICAL);
         if (s != Step.WELCOME && s != Step.DONE) {
@@ -412,16 +412,21 @@ final class SetupPage {
         PUi.add(page, row, 14, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         if (s == Step.DONE && wide) page.addView(new View(a), 0, new LinearLayout.LayoutParams(1, 0, 1));   // the end's words in the middle, as the welcome's
         if (s == Step.WELCOME) {
-            TextView foot = PUi.text(a, "Keys, firmware and folders stay on this device.", 12, R.color.bn_text_2, 400);
+            // SWITCHU: the version, and where the app comes from: it is free, on GitHub only
+            TextView ver = PUi.text(a, "Version " + dev.nxnative.android.BuildConfig.SU_VERSION + ", built on Peanuts Native " + dev.nxnative.android.BuildConfig.VERSION_NAME, 13, R.color.bn_text, 700);
+            if (!wide) ver.setGravity(Gravity.CENTER);
+            PUi.add(page, ver, 14, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView foot = PUi.text(a, "SwitchUNative is free, and it is only ever shared on GitHub (github.com/aidencantcode/SwitchUNative). If you paid anyone for it, you were scammed: "
+                    + "ask for your money back. Keys, firmware and folders stay on this device.", 12, R.color.bn_text_2, 400);
             if (!wide) foot.setGravity(Gravity.CENTER);
-            PUi.add(page, foot, 12, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            PUi.add(page, foot, 4, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             if (wide) page.addView(new View(a), new LinearLayout.LayoutParams(1, 0, 1));
         }
     }
 
     private static String question(Activity a, Step s) {
         switch (s) {
-            case WELCOME: return "Peanuts Native";
+            case WELCOME: return "We're glad to see you";
             case ACCESS: return "Allow file access";
             case KEYS: return "Add your keys";
             case FIRMWARE: return "Add your firmware";
@@ -436,7 +441,7 @@ final class SetupPage {
 
     private static String line(Activity a, Step s, SetupSteps.State st) {
         switch (s) {
-            case WELCOME: return "Your own Switch games, built for this device. Four short steps: file access, your keys, your firmware, your games.";
+            case WELCOME: return "Your own Switch games, built for this device. Add your keys and your firmware, then show the app where your games are.";
             case ACCESS: return "The app reads your games and your firmware where you keep them, on this device or an SD card. Android asks for this once.";
             case KEYS: return "The prod.keys of your own console. The app opens NSP and XCI files with them; they never leave this device.";
             case FIRMWARE: return "Games take their fonts from it, Miis their parts. The same version as your keys.";
@@ -448,7 +453,7 @@ final class SetupPage {
     }
 
     private static void welcome(Activity a, LinearLayout body, List<View> buttons) {
-        buttons.add(primary = main(a, "Set up", null, v -> go(a, SetupSteps.next(Step.WELCOME))));
+        buttons.add(primary = main(a, "Add keys and firmware", "key", v -> go(a, SetupSteps.next(Step.WELCOME))));
     }
 
     /** File access: Android's page for the app; back from it with the access, the step is done (the peanut's first crack) and Continue leads on */
@@ -590,8 +595,8 @@ final class SetupPage {
         LinearLayout mid = new LinearLayout(a);
         mid.setOrientation(LinearLayout.VERTICAL);
         mid.setGravity(Gravity.CENTER_HORIZONTAL);
-        mid.addView(new CrackingPeanut(a), new LinearLayout.LayoutParams(PUi.dp(a, 180), PUi.dp(a, 180)));
-        TextView t = PUi.text(a, "Setting up Peanuts Native", 20, R.color.bn_text, 700);
+        mid.addView(new dev.switchu.LogoMark(a), new LinearLayout.LayoutParams(PUi.dp(a, 180), PUi.dp(a, 180)));
+        TextView t = PUi.text(a, "Setting up SwitchUNative", 20, R.color.bn_text, 700);
         t.setPadding(0, PUi.dp(a, 12), 0, 0);
         mid.addView(t, PUi.wrap());
         cover.addView(mid, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));

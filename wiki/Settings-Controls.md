@@ -22,6 +22,23 @@ How you play: the on-screen controls, a controller, rumble, button mapping and m
 - **What it does:** a button of your own that opens the quick menu at once, and closes either menu. A button games use asks first, since the game no longer gets it.
 - **Default:** not set. <!-- PEANUTS: in-game menus -->
 
+## Fast forward button
+- **What it does:** a button of your own that fast-forwards the game. Pressed, it turns fast forward on or off; with **Hold to fast forward** on, it lasts while the button is held. The game menu's **Fast forward** row and the quick menu's Performance tab do the same.
+- **What to expect:** while it is on, a badge at the top shows the speed, the sound is muted and the screen shows about 30 frames a second. A game that cannot keep up runs as fast as the device allows.
+- **Default:** not set. <!-- SWITCHU: fast forward -->
+
+## Fast forward speed
+- **What it does:** how fast fast forward runs the game: **2x**, **3x**, **4x**, **6x** or **8x** its normal speed. The quick menu changes it while the game runs.
+- **Default:** 3x. <!-- SWITCHU: fast forward -->
+
+## Hold to fast forward
+- **What it does:** fast forward lasts while its button is held. Off, a press turns it on and the next press turns it off.
+- **Default:** off. <!-- SWITCHU: fast forward -->
+
+## Lighter while fast
+- **What it does:** while it fast-forwards, the game runs in Handheld mode (720p) and at 30 fps where the game keeps its speed at 30, so more of the device goes to speed. Everything goes back when fast forward ends.
+- **Default:** on. <!-- SWITCHU: fast forward -->
+
 ## Players and controllers
 Each connected gamepad is a player of its own. The quick menu's **Controllers > Player 1** (shown while a gamepad is connected) picks which one is player 1, or **Automatic**; the choice is kept for every game. <!-- PEANUTS: in-game menus -->
 

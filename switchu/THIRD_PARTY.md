@@ -27,3 +27,10 @@ The APK's built-in cheats (`android/app/src/main/assets/cheats_db.zip`, made at 
 mirror of [GBAtemp's cheat collection](https://gbatemp.net/download/cheat-codes-sxos-and-ams-main-cheat-file-updated.36311/), kept to the games
 SwitchUNative supports. All credit goes to the authors of the cheat codes, named in each file. The database publishes no licence; its codes
 are not stored in this repository.
+
+## Unispace (the MangoHUD-style overlay's font)
+
+`android/app/src/main/assets/fonts/unispace_rg.otf` and `unispace_bd.otf` are Unispace Regular and Bold by Ray Larabie
+([Typodermic Fonts](https://typodermicfonts.com)), released in 2024 under the
+[Creative Commons Zero 1.0](https://creativecommons.org/publicdomain/zero/1.0/) public domain dedication, as the fonts' own licence fields say:
+"This font has been released under a no rights reserved Creative Commons Zero license."

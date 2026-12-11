@@ -217,12 +217,16 @@ final class Studio extends Kit.Page implements Shell.Restylable {
         Glass k = card();
         k.addView(label("Kind"));
         k.addView(choices(new String[] { "anim", "image", "gif", "video" }, new String[] { "Animated", "Picture", "GIF", "Video" }, type, v -> {
-            if ("anim".equals(v)) set("bg_type", "anim");
+            if ("anim".equals(v)) { BgAccent.restore(a); set("bg_type", "anim"); }
             else pickBackground(v);
         }));
         if (!"anim".equals(type)) {
             k.addView(Kit.line(a, R.drawable.pi_picture, "Choose another", new File(sp().getString("bg_path", "")).getName(), null, () -> pickBackground(type)));
             k.addView(Kit.slider(a, "Dim", 0, 80, sp().getInt("bg_dim", 30), v -> v + "%", v -> { set("bg_dim", v); later(); }));
+            k.addView(Kit.toggleLine(a, R.drawable.pi_prism, "Accent from the background", "Buttons, rings and glows take its colours. Off: your own accent", BgAccent.on(a), v -> {
+                sp().edit().putBoolean(BgAccent.PREF, v).apply();
+                if (v) BgAccent.apply(a); else { BgAccent.restore(a); Shell.restyle(); }
+            }));
         } else {
             k.addView(label("Style"));
             k.addView(choices(Backdrop.STYLES, Backdrop.STYLE_NAMES, sp().getString("bg_style", "dots"), v -> set("bg_style", v)));
@@ -230,7 +234,32 @@ final class Studio extends Kit.Page implements Shell.Restylable {
             k.addView(Kit.toggleLine(a, R.drawable.pi_motion, "Moving", "Off: a still picture of it (saves a little battery)", sp().getBoolean("bg_anim", true), v -> set("bg_anim", v)));
             k.addView(Kit.toggleLine(a, R.drawable.pi_prism, "Colours from the accent", "The background's colours follow Colours › Accent", sp().getBoolean("bg_link", false), v -> set("bg_link", v)));
         }
+        k.addView(Kit.toggleLine(a, R.drawable.pi_motion, "Fireflies", "Tiny shiny lights in the accent's colours, drifting over the background", sp().getBoolean("fireflies", true), v -> set("fireflies", v)));
+        k.addView(Kit.toggleLine(a, R.drawable.pi_prism, "Glow", "A soft glow of the accent breathing over the background", sp().getBoolean("bg_glow", true), v -> set("bg_glow", v)));
+        k.addView(Kit.toggleLine(a, R.drawable.pi_motion, "Intro when the app starts", "Glass and colour, then the app; a tap skips it", sp().getBoolean("intro", true), v -> set("intro", v)));
         k.addView(Kit.toggleLine(a, R.drawable.pi_gauge, "Smoother, 60 updates a second", "Off: 30, lighter on the battery", sp().getBoolean("bg_60", false), v -> set("bg_60", v)));
+        k.addView(Kit.line(a, R.drawable.pi_motion, "Preview the shader screen", "The glass cubes a game shows while its shaders are prepared", null, () -> previewPrepare(a)));
+    }
+
+    /** The shader preparation's screen (dev.peanuts.ui.PrepareCover) over the app, its count running up in 12 s; Close or Play anyway ends it */
+    static void previewPrepare(android.app.Activity a) {
+        android.view.ViewGroup root = (android.view.ViewGroup) a.getWindow().getDecorView();
+        final android.view.View[] cover = new android.view.View[1];
+        final boolean[] over = new boolean[1];
+        Runnable end = () -> { if (over[0]) return; over[0] = true; cover[0].animate().alpha(0f).setDuration(300).withEndAction(() -> root.removeView(cover[0])).start(); };
+        dev.peanuts.ui.PrepareCover pc = new dev.peanuts.ui.PrepareCover(a, null, "Preview", null, end, end);
+        cover[0] = pc;
+        root.addView(pc, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        final int total = 2400;
+        final long start = android.os.SystemClock.uptimeMillis();
+        pc.post(new Runnable() {
+            @Override public void run() {
+                if (over[0]) return;
+                long ms = android.os.SystemClock.uptimeMillis() - start;
+                pc.set((int) Math.min(total, total * ms / 12000), total);
+                if (ms < 13500) pc.postDelayed(this, 150); else end.run();
+            }
+        });
     }
 
     private Runnable restyleLater;
@@ -249,6 +278,7 @@ final class Studio extends Kit.Page implements Shell.Restylable {
                     sp().edit().putString("bg_type", kind).putString("bg_path", out.getPath()).apply();
                     if (!old.isEmpty() && !old.equals(out.getPath())) new File(old).delete();
                     Shell.restyle();
+                    if (BgAccent.on(a)) BgAccent.apply(a);
                     Notify.show(a, "New background", out.getName().endsWith(".mp4") ? "Your video plays muted, on a loop" : "Dim it in Studio › Background", R.drawable.pi_picture);
                 });
             });
@@ -289,7 +319,7 @@ final class Studio extends Kit.Page implements Shell.Restylable {
             for (int col : SWATCHES) {
                 View d = new View(a);
                 d.setBackground(Su.round(col, Su.dp(a, 17), col == now ? Su.Pal.TEXT : Su.Pal.DIV, Su.dp(a, col == now ? 3 : 1)));
-                d.setOnClickListener(v -> { sp().edit().putInt(key, col).putString("theme_key", "custom").apply(); Shell.restyle(); });
+                d.setOnClickListener(v -> { BgAccent.chosen(sp().edit().putInt(key, col).putString("theme_key", "custom")).apply(); Shell.restyle(); });
                 Su.pressable(d);
                 Kit.focusable(d);
                 LinearLayout.LayoutParams lp = Su.ll(Su.dp(a, 34), Su.dp(a, 34)); lp.rightMargin = Su.dp(a, 10);
@@ -376,7 +406,7 @@ final class Studio extends Kit.Page implements Shell.Restylable {
             LinearLayout r = Su.row(act);
             r.addView(preview, Su.ll(Su.dp(act, 48), Su.dp(act, 48)));
             r.addView(Su.space(act, 14, 1));
-            View use = Kit.pill(act, "Use it", R.drawable.pi_check, true, () -> { sp().edit().putInt(key, Color.HSVToColor(new float[] { h, s, v })).putString("theme_key", "custom").apply(); Shell.pop(); Shell.restyle(); });
+            View use = Kit.pill(act, "Use it", R.drawable.pi_check, true, () -> { BgAccent.chosen(sp().edit().putInt(key, Color.HSVToColor(new float[] { h, s, v })).putString("theme_key", "custom")).apply(); Shell.pop(); Shell.restyle(); });
             r.addView(use);
             g.addView(r);
             g.addView(Kit.hints(act, "\u2190\u2192", "Hue", null, "\u2191\u2193", "Colour", null, "L R", "Brightness", null, "A", "Use it", null), Su.ll(Su.WRAP, Su.WRAP));

@@ -31,6 +31,14 @@ fps_limit_max	120
 option	DM_UE_UNCAP	Above 60 fps	Lifts the game's own frame limit so the frame rate cap can go up to 120. Restart the game to apply.	restart
 # 45 fps with the game's own limit, 67-73 with it, on an AYN Odin 3 (Turnip), 2026-12-08 (README.md "SwitchUNative")
 recommend	any	option.DM_UE_UNCAP=on
+# SWITCHU: Unreal's render thread read the last frame's occlusion queries (r.NumBufferedOcclusionQueries 1) and waited for that frame's GPU work, so the game, render and RHI
+# threads ran one after another; one more frame lets them overlap. The courtyard on an AYN Odin 3 (Turnip, CPU at the performance mode's 1.8 GHz): 81 -> 93 fps, frames over
+# 16.7 ms 35 -> 13 of 300 (hle_uecvar.c ue_occ_tick, 2026-12-10)
+option	DM_UE_OCC_LAG	Smoother frame pacing	Lets the game read its visibility tests a frame later so its threads work side by side: more frames, fewer stutters. Objects coming into view may show a frame later.	live
+recommend	any	option.DM_UE_OCC_LAG=on
+# SWITCHU: read-only texel buffers viewed in place, not copied each submission: the courtyard's recording 8.4 -> 6.8 ms a frame (933 copies, 16.8 MB a frame before), the
+# picture the same in the courtyard and walking to the dojo door (2026-12-10)
+tbuf_copy	off
 # ---- Memory ----
 # Keep 128 MiB outside the alias region for the initial heap after module and stack reservations.
 mem_reserve	0x1028000000

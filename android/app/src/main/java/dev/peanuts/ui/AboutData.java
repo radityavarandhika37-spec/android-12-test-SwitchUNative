@@ -9,6 +9,7 @@ final class AboutData {
     private AboutData() {}
 
     static final String REPO = "https://github.com/igawa6/peanuts-native";
+    static final String SU_REPO = "https://github.com/aidencantcode/SwitchUNative";   // SWITCHU
     static final String CONTRIBUTORS = REPO + "/graphs/contributors";
 
     /** The makers: name, project, page */

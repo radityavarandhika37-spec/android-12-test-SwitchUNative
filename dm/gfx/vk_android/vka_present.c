@@ -1020,6 +1020,12 @@ static VkFormat present_fmt(const pq_item *it, const vka_img *im) {
                                       (unsigned long long)it->t.serial, it->t.d.format, wf.vk, im->f.vk);
     return w;
 }
+// SWITCHU: fast forward (hle_os.c dm_speed_pct, weak: a replay without the host never fast-forwards). The game makes frames several times as fast as the panel
+// shows them: at most one in FF_SHOW_NS is shown, the others end here at once (no copy into the window, no wait for a window image, which held the game to
+// the panel's rate), so the GPU's time goes to the game's own frames
+int dm_speed_pct(void) __attribute__((weak));
+static int ff_on(void) { return &dm_speed_pct && dm_speed_pct() > 100; }
+#define FF_SHOW_NS 31000000ull
 static int present_one(const pq_item *it) {
     if (!g_surf || vka_hung()) return 0;
     { static int rw = -1; int w = rot_wanted(); if (rw >= 0 && w != rw) { VLOG("DM_VK_PRETRANSFORM=%d: new swapchain", w); g_recreate = 1; } rw = w; }
@@ -1204,7 +1210,7 @@ static int present_one(const pq_item *it) {
         // as in vka_fg_frame: a game on the host's 120 Hz tick held to 60 fps declares 8.3 ms, went out untimed and landed 1 and 3 refreshes apart. The lines below
         // remain for frame generation, for periods that are no whole number of refreshes, and until the grid is measured
         uint64_t grid = 0;
-        if (!g_fg_on && it->ticket && g_panel.period && VKA_ENV("DM_VK_PRESENT_GRID", 1)) {
+        if (!g_fg_on && it->ticket && g_panel.period && VKA_ENV("DM_VK_PRESENT_GRID", 1) && !ff_on()) {   // SWITCHU: !ff_on: fast forward shows frames at once
             int nxhost_fps_limit_get(void) __attribute__((weak));
             int lim = &nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0, late = 0; uint64_t per = period;
             if (lim > 0 && per < 1000000000ull / (uint64_t)lim) per = 1000000000ull / (uint64_t)lim;
@@ -1259,9 +1265,22 @@ static void *present_main(void *arg) {
         if (g_win_ack != g_win_gen) { window_take(); prev_acq_ns = prev_gpu_ns = 0; continue; }
         pq_item it = g_pq[g_pq_read % PQ]; g_pq_read++;
         pthread_mutex_unlock(&g_pmu);
+        int ff = ff_on();   // SWITCHU: fast forward (above)
+        if (ff && it.ticket) {
+            static uint64_t ff_last; uint64_t tn = now_ns();
+            if (ff_last && tn >= ff_last && tn - ff_last < FF_SHOW_NS) {   // not shown: the game's frame is done all the same
+                dm_guest_frame_tick(); if (peanuts_tick) peanuts_tick();
+                pres_note(it.ticket, -1);
+                pthread_mutex_lock(&g_pmu);
+                if (it.ticket > g_pq_done) g_pq_done = it.ticket;
+                pthread_cond_broadcast(&g_pcv);
+                continue;
+            }
+            ff_last = tn;
+        }
         vka_img *gen[VKA_FG_MAX]; double hold = 0, out_period = 0;   // frame generation: the images shown before this frame, each for hold seconds
         if (vka_rs_on()) pthread_mutex_lock(&vka_rs_mu);   // PEANUTS: DM_RES_SCALE: frame generation reads the window texture's size and handle too (present_one)
-        int ng = g_surf ? vka_fg_frame(it.t.serial, it.has_crop ? it.crop : NULL, it.period, it.fence, (int)it.t.d.format,
+        int ng = g_surf && !ff ? vka_fg_frame(it.t.serial, it.has_crop ? it.crop : NULL, it.period, it.fence, (int)it.t.d.format,
                                        (double)prev_acq_ns / 1e9, (double)(pq_wait_ns + prev_gpu_ns) / 1e9, gen, &hold, &out_period) : 0;   // PEANUTS(upstream-candidate)
         if (vka_rs_on()) pthread_mutex_unlock(&vka_rs_mu);   // PEANUTS
         double game_period = it.period;

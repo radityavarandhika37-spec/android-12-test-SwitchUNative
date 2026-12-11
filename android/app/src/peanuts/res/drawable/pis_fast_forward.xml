@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SWITCHU: in-game icon (solid) for Fast forward, drawn as pis_play is: two of its triangles side by side -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M2.6 5.6 11.6 12 2.6 18.4ZM12.2 5.6 21.2 12 12.2 18.4Z" android:fillColor="?attr/pnSolidBase" android:fillType="evenOdd"
+        android:strokeColor="?attr/pnSolidBase" android:strokeWidth="0.6" android:strokeLineJoin="round"/>
+</vector>

@@ -4,134 +4,182 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SwitchUNative · Switch games on Android, natively</title>
-<meta name="description" content="SwitchUNative plays Switch games on Android as native ports, in a console-style home made of glass. Built on Peanuts Native. You bring the games.">
-<meta property="og:title" content="SwitchUNative">
-<meta property="og:description" content="Switch games on Android, natively, in a home that feels like a console.">
+<meta name="description" content="SwitchUNative plays Switch games on Android as native ports, in a console-style home made of glass. Free, and only on GitHub. You bring the games.">
+<meta property="og:title" content="SwitchUNative {{SU}} · Welcome U to SwitchUNative">
+<meta property="og:description" content="Switch games on Android, natively, in a home made of glass and light.">
 <meta property="og:image" content="media/home.jpg">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%237c7cff'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='800' font-size='26' fill='white' text-anchor='middle'%3ESU%3C/text%3E%3C/svg%3E">
-<!-- SwitchUNative's site. Written to _site/index.html by switchu/site.py, which fills the double-brace fields from the repository: edit here. -->
+<meta name="theme-color" content="#0d0c16">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='18 18 72 72'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236F7CFF'/%3E%3Cstop offset='.55' stop-color='%23A77CFF'/%3E%3Cstop offset='1' stop-color='%23FF7CC8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='18' y='18' width='72' height='72' rx='20' fill='url(%23g)'/%3E%3Cpath d='M40,38V57a14,14 0 0,0 28,0V38' fill='none' stroke='white' stroke-width='11' stroke-linecap='round'/%3E%3Cpath d='M54,43.5a3,3 0 0,1 3,3v6a3,3 0 0,1 -6,0v-6a3,3 0 0,1 3,-3z' fill='white'/%3E%3C/svg%3E">
+<!-- SwitchUNative's site. Written to _site/index.html by switchu/site.py, which fills the double-brace fields from the repository: edit here.
+     The look is the app's: the accent gradient (#7C7CFF to #FF7CC8), glowing waves with fireflies behind everything, frosted glass cards, and the
+     shader screen's glass cubes in a ring of lights. -->
 <style>
-:root{--bg:#0b0c12;--bg2:#12131c;--text:#f2f3f8;--sub:#9aa0b5;--line:rgba(255,255,255,.09);--acc:#7c7cff;--acc2:#b9b4ff;--good:#4fd18b;--glass:rgba(22,24,34,.62)}
+:root{--bg:#0d0c16;--text:#f3f1ff;--sub:#a9a4c4;--line:rgba(255,255,255,.10);--acc1:#7c7cff;--acc2:#ff7cc8;--accm:#b47cf0;--good:#4fd18b;
+  --grad:linear-gradient(120deg,var(--acc1),var(--accm) 55%,var(--acc2));--glass:rgba(28,26,48,.46)}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 a{color:inherit}
 img{display:block;max-width:100%;height:auto}
-.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+.grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 
-/* the glow behind the page: the accent, low and slow */
-.glow{position:fixed;inset:0;z-index:-1;pointer-events:none;background:
-  radial-gradient(50% 40% at 15% 0%,rgba(124,124,255,.22),transparent 70%),
-  radial-gradient(40% 35% at 90% 30%,rgba(124,124,255,.10),transparent 70%)}
+/* behind everything: the Glow background (canvas, drawn below), and a soft mesh of the accent under it */
+#waves{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.mesh{position:fixed;inset:-20%;z-index:-2;pointer-events:none;background:
+  radial-gradient(40% 35% at 18% 12%,rgba(124,124,255,.30),transparent 70%),
+  radial-gradient(38% 32% at 85% 22%,rgba(255,124,200,.20),transparent 70%),
+  radial-gradient(45% 40% at 50% 95%,rgba(150,110,255,.22),transparent 70%);animation:drift 30s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(3%,-2%,0) scale(1.05)}}
 
-/* nav */
-nav{position:sticky;top:14px;z-index:10;margin:14px auto 0;max-width:1180px;padding:0 24px}
-.bar{display:flex;align-items:center;gap:20px;padding:10px 12px 10px 14px;border-radius:999px;background:var(--glass);border:1px solid var(--line);
-  backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4)}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;text-decoration:none;letter-spacing:-.01em}
-.mark{width:34px;height:34px;border-radius:11px;background:var(--acc);display:grid;place-items:center;font-size:13px;font-weight:900;color:#fff}
-.bar .links{display:flex;gap:4px;margin-left:auto}
-.bar .links a{text-decoration:none;color:var(--sub);font-weight:600;font-size:15px;padding:8px 14px;border-radius:999px}
-.bar .links a:hover{color:var(--text);background:rgba(255,255,255,.06)}
-.btn{display:inline-flex;align-items:center;gap:10px;text-decoration:none;font-weight:700;padding:13px 22px;border-radius:999px;border:1px solid var(--line);
-  background:rgba(255,255,255,.05);transition:transform .2s,background .2s}
-.btn:hover{transform:translateY(-1px);background:rgba(255,255,255,.09)}
-.btn.primary{background:var(--acc);border-color:transparent;color:#fff}
-.btn.primary:hover{background:#8d8dff}
-.bar .btn{padding:9px 18px}
+/* glass: frosted, a light edge on top, a rim in the accent's gradient */
+.glass{position:relative;background:var(--glass);backdrop-filter:blur(26px) saturate(1.5);-webkit-backdrop-filter:blur(26px) saturate(1.5);border-radius:24px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 30px 80px rgba(0,0,0,.35)}
+.glass:before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+  background:linear-gradient(140deg,rgba(255,255,255,.45),rgba(124,124,255,.35) 35%,rgba(255,255,255,.06) 60%,rgba(255,124,200,.40));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 
-/* hero */
-.hero{padding:72px 0 40px;text-align:center}
-.hero h1{font-size:clamp(38px,6vw,68px);line-height:1.04;letter-spacing:-.035em;margin:0 auto;max-width:900px;font-weight:850}
-.hero h1 span{color:var(--acc2)}
-.hero p{color:var(--sub);font-size:19px;max-width:680px;margin:22px auto 0}
-.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:32px}
-.small{color:var(--sub);font-size:14px;margin-top:14px}
-.shot{margin:56px auto 0;border-radius:22px;overflow:hidden;border:1px solid var(--line);box-shadow:0 40px 120px rgba(0,0,0,.55),0 0 0 8px rgba(255,255,255,.03)}
+/* the announcement and the bar */
+.announce{display:block;text-align:center;font-size:14px;font-weight:600;padding:10px 16px;text-decoration:none;color:#fff;
+  background:linear-gradient(90deg,rgba(124,124,255,.30),rgba(255,124,200,.25));border-bottom:1px solid var(--line)}
+.announce:hover{filter:brightness(1.12)}
+nav{position:sticky;top:14px;z-index:10;margin:14px auto 0;max-width:1200px;padding:0 24px}
+.bar{display:flex;align-items:center;gap:20px;padding:9px 10px 9px 12px;border-radius:999px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;text-decoration:none;letter-spacing:-.01em;font-size:17px}
+.mark{width:36px;height:36px;flex:none;filter:drop-shadow(0 4px 14px rgba(160,124,255,.55))}
+.bar .links{display:flex;gap:2px;margin-left:auto}
+.bar .links a{text-decoration:none;color:var(--sub);font-weight:600;font-size:15px;padding:8px 14px;border-radius:999px;transition:color .2s,background .2s}
+.bar .links a:hover{color:var(--text);background:rgba(255,255,255,.07)}
+.btn{position:relative;display:inline-flex;align-items:center;gap:10px;text-decoration:none;font-weight:700;padding:13px 24px;border-radius:999px;
+  border:1px solid var(--line);background:rgba(255,255,255,.06);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .2s,box-shadow .2s,background .2s}
+.btn:hover{transform:translateY(-2px);background:rgba(255,255,255,.10)}
+.btn.primary{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 10px 34px rgba(170,124,255,.45),inset 0 1px 0 rgba(255,255,255,.35)}
+.btn.primary:hover{box-shadow:0 14px 44px rgba(200,124,255,.6),inset 0 1px 0 rgba(255,255,255,.4)}
+.bar .btn{padding:9px 20px}
+
+/* the hero: words on the left, the glass cubes on the right */
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:32px;align-items:center;padding:64px 0 10px}
+.ver{display:inline-flex;gap:9px;align-items:center;font-size:14px;font-weight:700;padding:7px 15px;border-radius:999px;margin-bottom:22px}
+.ver i{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 12px var(--good)}
+.hero h1{font-size:clamp(40px,6vw,74px);line-height:1.02;letter-spacing:-.04em;margin:0;font-weight:850}
+.hero p{color:var(--sub);font-size:19px;max-width:560px;margin:22px 0 0}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px}
+.small{color:var(--sub);font-size:14px;margin-top:16px}
+.small a{color:var(--text)}
+
+/* the cubes: glass faces in the gradient, turning in 3D, a ring of lights round them */
+.scene{position:relative;height:440px;perspective:1100px}
+.cluster{position:absolute;left:50%;top:50%;transform-style:preserve-3d;animation:turn 26s linear infinite}
+@keyframes turn{from{transform:rotateX(-18deg) rotateY(0)}to{transform:rotateX(-18deg) rotateY(360deg)}}
+.cube{position:absolute;transform-style:preserve-3d}
+.cube .in{transform-style:preserve-3d;animation:spin var(--d,18s) linear infinite,bob 6s ease-in-out infinite alternate}
+@keyframes spin{from{transform:rotateX(0) rotateY(0)}to{transform:rotateX(360deg) rotateY(720deg)}}
+@keyframes bob{to{translate:0 -10px}}
+.f{position:absolute;inset:0;border-radius:6px;border:1.5px solid rgba(255,235,255,.75);
+  background:linear-gradient(135deg,rgba(150,150,255,.38),rgba(255,140,210,.30));box-shadow:inset 0 0 30px rgba(255,255,255,.18)}
+.f:after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(160deg,rgba(255,255,255,.45),transparent 45%)}
+.ring{position:absolute;left:50%;top:50%;transform-style:preserve-3d;transform:rotateX(72deg) rotateY(-14deg)}
+.ring .spin{position:absolute;transform-style:preserve-3d;animation:ring 14s linear infinite}
+@keyframes ring{to{transform:rotateZ(360deg)}}
+.ring b{position:absolute;width:9px;height:9px;margin:-4.5px;border-radius:50%;background:#fff;
+  box-shadow:0 0 10px 3px rgba(200,160,255,.9),0 0 24px 8px rgba(255,124,200,.35);animation:tw 2.6s ease-in-out infinite alternate}
+@keyframes tw{from{opacity:.35}to{opacity:1}}
+
+.shot{margin:46px auto 0;border-radius:26px;overflow:hidden;padding:10px}
+.shot img{border-radius:18px}
 
 /* numbers */
-.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;margin:64px 0 0;border-radius:20px;overflow:hidden;border:1px solid var(--line);background:var(--line)}
-.num{background:var(--bg2);padding:22px 24px}
-.num b{display:block;font-size:34px;letter-spacing:-.02em}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:56px 0 0}
+.num{padding:22px 24px;border-radius:22px}
+.num b{display:block;font-size:36px;letter-spacing:-.03em;line-height:1.15}
 .num span{color:var(--sub);font-size:14px}
 
+/* the moving strip of games */
+.strip{margin:60px 0 0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.strip .row{display:flex;gap:16px;width:max-content;animation:slide 70s linear infinite}
+.strip .row+.row{margin-top:16px;animation-direction:reverse;animation-duration:80s}
+.strip:hover .row{animation-play-state:paused}
+.strip .t{width:112px;height:112px;border-radius:26px;background:#1c1a2e center/cover;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.35)}
+@keyframes slide{to{transform:translateX(-50%)}}
+
 /* sections */
-section{padding:96px 0 0}
-.kicker{color:var(--acc2);font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase}
-h2{font-size:clamp(30px,4vw,44px);letter-spacing:-.03em;line-height:1.1;margin:10px 0 14px;font-weight:820}
+section{padding:104px 0 0}
+.kicker{display:inline-block;font-weight:800;font-size:13px;letter-spacing:.12em;text-transform:uppercase;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:clamp(30px,4vw,46px);letter-spacing:-.035em;line-height:1.08;margin:10px 0 14px;font-weight:830}
 .lead{color:var(--sub);font-size:18px;max-width:640px;margin:0}
 .split{display:grid;grid-template-columns:1fr 1.35fr;gap:56px;align-items:center}
 .split.rev{grid-template-columns:1.35fr 1fr}
 .split.rev .txt{order:2}
-.pic{border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:0 24px 70px rgba(0,0,0,.5)}
+.pic{border-radius:22px;overflow:hidden;padding:8px}
+.pic img{border-radius:15px}
+.cap{color:var(--sub);font-size:14px;text-align:center;margin:10px 0 0}
 ul.points{list-style:none;padding:0;margin:22px 0 0;display:grid;gap:12px}
-ul.points li{padding-left:22px;position:relative;color:#d7d9e4}
-ul.points li:before{content:"";position:absolute;left:0;top:.62em;width:8px;height:8px;border-radius:3px;background:var(--acc)}
+ul.points li{padding-left:24px;position:relative;color:#dedbf0}
+ul.points li:before{content:"";position:absolute;left:0;top:.55em;width:10px;height:10px;border-radius:4px;background:var(--grad);box-shadow:0 0 12px rgba(180,124,255,.7)}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:34px}
+.pair.tall{grid-template-columns:1.9fr 1fr;align-items:center}
 
 /* games */
 .games{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px;margin-top:34px}
-.game{display:flex;gap:16px;padding:16px;border-radius:20px;background:var(--bg2);border:1px solid var(--line);text-decoration:none;transition:border-color .2s,transform .2s}
-.game:hover{border-color:rgba(124,124,255,.5);transform:translateY(-2px)}
-.game .ic{width:72px;height:72px;flex:none;border-radius:16px;background:#2a2c44 center/cover;display:grid;place-items:center;font-size:28px;font-weight:850;color:var(--acc2)}
+.game{display:flex;gap:16px;padding:16px;border-radius:22px;text-decoration:none;transition:transform .25s}
+.game:hover{transform:translateY(-3px)}
+.game .ic{width:72px;height:72px;flex:none;border-radius:18px;background:#2a2744 center/cover;position:relative;display:grid;place-items:center;font-size:28px;font-weight:850;color:#d9d0ff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+/* the art covers the letter; the letter only shows when a game has no art */
+.game .ic::after{content:"";position:absolute;inset:0;border-radius:inherit;background-image:inherit;background-size:cover;background-position:center;box-shadow:inherit}
 .game h3{margin:0;font-size:16.5px;letter-spacing:-.01em}
 .game p{margin:6px 0 0;color:var(--sub);font-size:14px;line-height:1.45}
-.pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;margin:8px 6px 0 0;border:1px solid var(--line);color:var(--sub)}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;margin:8px 6px 0 0;border:1px solid var(--line);color:var(--sub)}
 .pill.good{color:var(--good);border-color:rgba(79,209,139,.35)}
-.pill.acc{color:var(--acc2);border-color:rgba(124,124,255,.4)}
+.pill.acc{color:#fff;border-color:transparent;background:var(--grad)}
 
-/* steps */
+/* steps, questions, the end */
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px}
-.step{padding:26px;border-radius:20px;background:var(--bg2);border:1px solid var(--line)}
-.step i{font-style:normal;display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:rgba(124,124,255,.15);color:var(--acc2);font-weight:800}
+.step{padding:26px;border-radius:22px}
+.step i{font-style:normal;display:grid;place-items:center;width:38px;height:38px;border-radius:13px;background:var(--grad);color:#fff;font-weight:800;box-shadow:0 8px 24px rgba(170,124,255,.45)}
 .step h3{margin:16px 0 6px;font-size:18px}
 .step p{margin:0;color:var(--sub);font-size:15px}
-
-.announce{display:block;text-align:center;font-size:14px;font-weight:600;padding:9px 16px;background:rgba(124,124,255,.14);border-bottom:1px solid var(--line);text-decoration:none;color:#dcdcff}
-.announce b{color:#fff}
-.announce:hover{background:rgba(124,124,255,.2)}
-.ver{display:inline-flex;gap:8px;align-items:center;font-size:14px;font-weight:700;color:var(--acc2);padding:6px 14px;border-radius:999px;border:1px solid rgba(124,124,255,.35);background:rgba(124,124,255,.08);margin-bottom:22px}
-.ver i{width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 10px var(--good)}
-.strip{margin:70px 0 0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.strip .row{display:flex;gap:16px;width:max-content;animation:slide 60s linear infinite}
-.strip .row+.row{margin-top:16px;animation-direction:reverse;animation-duration:70s}
-.strip:hover .row{animation-play-state:paused}
-.strip .t{width:112px;height:112px;border-radius:24px;background:#1c1e2a center/cover;border:1px solid var(--line);flex:none}
-@keyframes slide{to{transform:translateX(-50%)}}
 .faq{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:34px}
-.faq details{border-radius:18px;background:var(--bg2);border:1px solid var(--line);padding:18px 22px}
+.faq details{border-radius:20px;padding:18px 22px}
 .faq summary{cursor:pointer;font-weight:700;font-size:16.5px;list-style:none;display:flex;justify-content:space-between;gap:16px}
 .faq summary::-webkit-details-marker{display:none}
-.faq summary:after{content:"+";color:var(--acc2);font-weight:800;font-size:20px;line-height:1}
+.faq summary:after{content:"+";font-weight:800;font-size:20px;line-height:1;color:#d7b6ff}
 .faq details[open] summary:after{content:"–"}
 .faq p{color:var(--sub);margin:12px 0 0;font-size:15px}
-.closing{margin-top:110px;padding:64px 32px;text-align:center;border-radius:28px;border:1px solid var(--line);
-  background:radial-gradient(60% 120% at 50% 0%,rgba(124,124,255,.28),transparent 70%),var(--bg2)}
-.closing h2{margin:0}
+.free{margin-top:26px;padding:20px 24px;border-radius:20px;display:flex;gap:16px;align-items:center}
+.free b{font-size:17px}
+.free p{margin:4px 0 0;color:var(--sub);font-size:15px}
+.free .dot{width:42px;height:42px;flex:none;border-radius:14px;background:var(--grad);display:grid;place-items:center;font-weight:900;color:#fff;font-size:20px}
+.closing{margin-top:110px;padding:70px 32px;text-align:center;border-radius:30px;overflow:hidden}
+.closing h2{margin:0;font-size:clamp(34px,5vw,56px)}
 .closing p{color:var(--sub);font-size:18px;margin:12px 0 0}
+.closing .cta{justify-content:center}
+footer{margin:110px 0 0;padding:40px 0 60px;border-top:1px solid var(--line);color:var(--sub);font-size:14px}
+footer .cols{display:flex;gap:40px;flex-wrap:wrap;justify-content:space-between}
 footer .col b{display:block;color:var(--text);margin-bottom:10px}
 footer .col a{display:block;text-decoration:none;color:var(--sub);margin:6px 0}
 footer .col a:hover{color:var(--text)}
+footer .col a.brand{display:flex;margin:0 0 12px;color:var(--text)}
 footer .legal{margin-top:34px;font-size:13px}
-footer{margin:110px 0 0;padding:40px 0 60px;border-top:1px solid var(--line);color:var(--sub);font-size:14px}
-footer .cols{display:flex;gap:40px;flex-wrap:wrap;justify-content:space-between}
-footer a{color:var(--text)}
-@media (max-width:860px){
-  .split,.split.rev{grid-template-columns:1fr;gap:28px}.split.rev .txt{order:0}
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr;text-align:center}.hero p{margin-left:auto;margin-right:auto}.cta{justify-content:center}.scene{height:340px}
+  .split,.split.rev,.pair.tall{grid-template-columns:1fr;gap:28px}.split.rev .txt{order:0}
   .nums{grid-template-columns:1fr 1fr}.steps,.pair,.faq{grid-template-columns:1fr}.bar .links{display:none}
+  .num{padding:18px}.num b{font-size:28px;white-space:nowrap}.scene{overflow:hidden}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<div class="glow"></div>
-<a class="announce" href="{{RELEASE}}"><b>SwitchUNative {{APP}}</b> is out: Metroid Prime 4: Beyond plays at 60 fps, and the whole look is glass now →</a>
+<div class="mesh"></div>
+<canvas id="waves" aria-hidden="true"></canvas>
+<a class="announce" href="{{RELEASE}}"><b>SwitchUNative {{SU}}: Welcome U to SwitchUNative.</b> Glass everywhere, controls you lay out yourself, a new home for every game →</a>
 
-<nav style="top:14px">
-  <div class="bar">
-    <a class="brand" href="#"><span class="mark">SU</span>SwitchUNative</a>
+<nav>
+  <div class="bar glass">
+    <a class="brand" href="#"><svg class="mark" viewBox="18 18 72 72" aria-hidden="true"><defs><linearGradient id="mk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6F7CFF"/><stop offset=".55" stop-color="#A77CFF"/><stop offset="1" stop-color="#FF7CC8"/></linearGradient><linearGradient id="mks" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect x="18" y="18" width="72" height="72" rx="20" fill="url(#mk)"/><rect x="18" y="18" width="72" height="72" rx="20" fill="url(#mks)"/><path d="M40,38V57a14,14 0 0,0 28,0V38" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round"/><path d="M54,43.5a3,3 0 0,1 3,3v6a3,3 0 0,1 -6,0v-6a3,3 0 0,1 3,-3z" fill="#fff"/><path d="M74,30l2.2,5.8l5.8,2.2l-5.8,2.2l-2.2,5.8l-2.2,-5.8l-5.8,-2.2l5.8,-2.2z" fill="#fff"/></svg>SwitchUNative</a>
     <div class="links">
       <a href="#home">Home</a>
+      <a href="#ingame">In game</a>
       <a href="#store">Store</a>
       <a href="#games">Games</a>
       <a href="compat/">Compatibility</a>
@@ -143,22 +191,29 @@ footer a{color:var(--text)}
 
 <main class="wrap">
   <div class="hero">
-    <div class="ver"><i></i>Version {{APP}} · {{PLAYABLE}} games play</div>
-    <h1>Switch games on Android,<br><span>natively.</span></h1>
-    <p>Each game is rebuilt from your own copy into a native Android port, and runs straight on your phone's CPU and GPU. No emulator. A home that feels like a console, made of glass.</p>
-    <div class="cta">
-      <a class="btn primary" href="{{RELEASE}}">Download SwitchUNative {{APP}}</a>
-      <a class="btn" href="{{REPO}}/blob/main/CHANGELOG.md">What's new</a>
+    <div>
+      <div class="ver glass"><i></i>Version {{SU}} · {{PLAYABLE}} games play</div>
+      <h1>Switch games on Android, <span class="grad">natively.</span></h1>
+      <p>Each game is rebuilt from your own copy into a native Android port and runs straight on your device's CPU and GPU. No emulator. A home that feels like a console, made of glass and light.</p>
+      <div class="cta">
+        <a class="btn primary" href="{{RELEASE}}">Download SwitchUNative {{SU}}</a>
+        <a class="btn" href="{{REPO}}/blob/main/CHANGELOG.md">What's new</a>
+      </div>
+      <div class="small">Android APK · free, and only ever shared on <a href="{{REPO}}">GitHub</a> · built on <a href="https://github.com/igawa6/peanuts-native">Peanuts Native</a> {{APP}}</div>
     </div>
-    <div class="small">Android APK · built on <a href="https://github.com/igawa6/peanuts-native">Peanuts Native</a> {{APP}} · you bring the games, keys and firmware</div>
-    <img class="shot" src="media/home.jpg" alt="SwitchUNative's Home: Metroid Prime 4: Beyond selected, its art across the top, the games in glass frames and the dock in glass" width="1600" height="900">
+    <div class="scene" aria-hidden="true">
+      <div class="ring"><div class="spin" id="ring"></div></div>
+      <div class="cluster" id="cluster"></div>
+    </div>
   </div>
 
+  <div class="shot glass"><img src="media/home.jpg" alt="SwitchUNative's Home: Sifu selected, its art across the top, the games in glass frames over the Glow background" width="1600" height="900"></div>
+
   <div class="nums">
-    <div class="num"><b>{{PLAYABLE}}</b><span>games play</span></div>
-    <div class="num"><b>{{OURS}}</b><span>added by SwitchUNative</span></div>
-    <div class="num"><b>120 fps</b><span>where the game allows it</span></div>
-    <div class="num"><b>0</b><span>emulators involved</span></div>
+    <div class="num glass"><b class="grad">{{PLAYABLE}}</b><span>games play</span></div>
+    <div class="num glass"><b class="grad">{{OURS}}</b><span>added by SwitchUNative</span></div>
+    <div class="num glass"><b class="grad">120 fps</b><span>where the game allows it</span></div>
+    <div class="num glass"><b class="grad">0</b><span>emulators involved</span></div>
   </div>
 
   <div class="strip" aria-label="Games that play">
@@ -170,14 +225,15 @@ footer a{color:var(--text)}
       <div class="txt">
         <div class="kicker">Home</div>
         <h2>A home screen, not a file list.</h2>
-        <p class="lead">Your games on a shelf under their own art, with the pad's buttons where you expect them.</p>
+        <p class="lead">Your games on a shelf under their own art, glowing waves and fireflies behind them, the pad's buttons where you expect them.</p>
         <ul class="points">
-          <li>The selected game's hero art and logo across the top, its tile in a frame of glass.</li>
+          <li>The selected game's hero art across the top, its tile in a frame of glass.</li>
+          <li>Twelve themes, Glow first: moving gradient waves in your accent's colours.</li>
           <li>A glass dock: the Store, Studio, your builds, <b>+</b> to add a game, Settings.</li>
-          <li>A tells it to play, X opens its store page, Y its menu. Built for a controller first.</li>
+          <li>A plays, X opens its store page, Y its menu. Built for a controller first, and at home in portrait too.</li>
         </ul>
       </div>
-      <img class="pic" src="media/home-shelf.jpg" alt="Home with another game selected" loading="lazy" width="1600" height="900">
+      <div class="pic glass"><img src="media/home-shelf.jpg" alt="Home with Dying Light Platinum Edition selected" loading="lazy" width="1600" height="900"></div>
     </div>
   </section>
 
@@ -190,20 +246,50 @@ footer a{color:var(--text)}
         <ul class="points">
           <li>Glass, a light tint, or solid colour: your choice, everywhere.</li>
           <li>Roughness from clear to matte, refraction, edge light, rainbow edges.</li>
-          <li>The selection highlight is a ring of glass in your colours.</li>
+          <li>The focus is a ring of glass in the accent's gradient.</li>
         </ul>
       </div>
-      <img class="pic" src="media/game-menu.jpg" alt="A game's menu in glass over its art" loading="lazy" width="1600" height="900">
+      <div class="pic glass"><img src="media/game-menu.jpg" alt="A game's menu in glass over its art" loading="lazy" width="1600" height="900"></div>
+    </div>
+  </section>
+
+  <section id="ingame">
+    <div class="kicker">In game</div>
+    <h2>Frosted glass over your game.</h2>
+    <p class="lead">The game menu is smoked glass with your game blurred behind it. A MangoHUD-style overlay shows what the hardware is doing, and fast forward runs a game up to eight times faster.</p>
+    <div class="pic glass" style="margin-top:34px"><img src="media/dredge-120fps.jpg" alt="DREDGE at 121 fps on an AYN Odin 3, the performance overlay in the corner" loading="lazy" width="1600" height="900"></div>
+    <p class="cap">DREDGE at 121 fps (8.3 ms frames) on an AYN Odin 3.</p>
+    <div class="pair">
+      <div><div class="pic glass"><img src="media/ingame-menu.jpg" alt="The game menu and side panel in frosted glass over DREDGE" loading="lazy" width="1600" height="900"></div><p class="cap">The game menu</p></div>
+      <div><div class="pic glass"><img src="media/shader-screen.jpg" alt="The shader screen: glass cubes in a ring of lights over glowing waves" loading="lazy" width="1600" height="900"></div><p class="cap">Preparing shaders: the ring fills as they are done</p></div>
+    </div>
+  </section>
+
+  <section id="controls">
+    <div class="split">
+      <div class="txt">
+        <div class="kicker">Controls</div>
+        <h2>On-screen controls, your way.</h2>
+        <p class="lead">Move any button, resize it, hide what you don't use, and keep a layout for each game.</p>
+        <ul class="points">
+          <li><b>Combo buttons</b>: one button that presses several at once, L+R, A+B or any mix.</li>
+          <li>A layout for <b>this game only</b>, or one for every game.</li>
+          <li>Opacity and size, and a light touch of the accent on every rim.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="pic glass"><img src="media/controls-editor.jpg" alt="The controls editor: Buttons, This game, + Combo, Remove, Opacity, Reset, Done" loading="lazy" width="1600" height="900"></div>
+      </div>
     </div>
   </section>
 
   <section id="store">
     <div class="kicker">Store</div>
     <h2>Every game has a page.</h2>
-    <p class="lead">Description, screenshots, hero art and logo for each game, found on their own by title ID. You can swap any icon, hero or logo for one from SteamGridDB or a picture of your own.</p>
+    <p class="lead">Description, screenshots, hero art and logo for each game, found on their own by title ID. Swap any icon, hero or logo for one from SteamGridDB or a picture of your own.</p>
     <div class="pair">
-      <img class="pic" src="media/store.jpg" alt="The Store's Featured page" loading="lazy" width="1600" height="900">
-      <img class="pic" src="media/store-page.jpg" alt="Metroid Prime 4: Beyond's store page" loading="lazy" width="1600" height="900">
+      <div class="pic glass"><img src="media/store.jpg" alt="The Store's Featured page" loading="lazy" width="1600" height="900"></div>
+      <div class="pic glass"><img src="media/store-page.jpg" alt="Kingdom Come: Deliverance Royal Edition's store page" loading="lazy" width="1600" height="900"></div>
     </div>
   </section>
 
@@ -211,9 +297,9 @@ footer a{color:var(--text)}
     <div class="kicker">Adding a game</div>
     <h2>Pick the files. That's it.</h2>
     <div class="steps">
-      <div class="step"><i>1</i><h3>Choose your files</h3><p>The game, its update and its DLC, as NSP, NSZ, XCI, XCZ or .nup. SwitchUNative reads what each one is.</p></div>
-      <div class="step"><i>2</i><h3>Check the version</h3><p>It shows your files' version beside the version that was tested, and warns in red when they differ. You can still build anyway.</p></div>
-      <div class="step"><i>3</i><h3>Watch it build</h3><p>A ring fills round the game's tile and its art comes up from black and white to full colour. When it's done, a chime.</p></div>
+      <div class="step glass"><i>1</i><h3>Choose your files</h3><p>The game, its update and its DLC, as NSP, NSZ, XCI, XCZ or .nup. SwitchUNative reads what each one is.</p></div>
+      <div class="step glass"><i>2</i><h3>Check the version</h3><p>It shows your files' version beside the version that was tested, and warns in red when they differ. You can still build anyway.</p></div>
+      <div class="step glass"><i>3</i><h3>Watch it build</h3><p>A ring fills round the game's tile and its art comes up from black and white to full colour. When it's done, a chime.</p></div>
     </div>
   </section>
 
@@ -224,17 +310,26 @@ footer a{color:var(--text)}
     <div class="games">
 {{OURS_CARDS}}
     </div>
-    <div class="cta" style="justify-content:flex-start"><a class="btn" href="compat/">All {{TOTAL}} games and how each one plays</a></div>
+    <div class="cta"><a class="btn" href="compat/">All {{TOTAL}} games and how each one plays</a></div>
   </section>
 
   <section>
-    <div class="split">
+    <div class="split rev">
       <div class="txt">
         <div class="kicker">Metroid Prime 4: Beyond</div>
         <h2>A locked 60 on an Odin 3.</h2>
         <p class="lead">248,405 shaders, every effect drawn, its saves loading. A five-instruction patch of the game's own code fixed a crash in its loads.</p>
       </div>
-      <img class="pic" src="media/metroid-title-60fps.jpg" alt="Metroid Prime 4: Beyond's title screen at 61 fps" loading="lazy" width="1600" height="900">
+      <div class="pic glass"><img src="media/metroid-title-60fps.jpg" alt="Metroid Prime 4: Beyond's title screen at 61 fps" loading="lazy" width="1600" height="900"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="kicker">About</div>
+    <h2>Every game it plays, at a glance.</h2>
+    <div class="pair tall">
+      <div class="pic glass"><img src="media/about.jpg" alt="Settings, About: the SwitchUNative mark, the version, and a carousel of the supported games" loading="lazy" width="1600" height="900"></div>
+      <div class="pic glass" style="max-width:300px;justify-self:center"><img src="media/home-portrait.jpg" alt="Home in portrait" loading="lazy" width="900" height="1600"></div>
     </div>
   </section>
 
@@ -242,20 +337,21 @@ footer a{color:var(--text)}
     <div class="kicker">Questions</div>
     <h2>Good to know.</h2>
     <div class="faq">
-      <details><summary>Is it an emulator?</summary><p>No. Each game's own code is rewritten once into a native Android port and runs straight on your phone's CPU, its graphics translated to Vulkan. That is why a game needs a profile made for it first.</p></details>
-      <details><summary>Does it come with games?</summary><p>No, and it never will. You bring the games, their updates and DLC, the keys and the firmware, from your own console. SwitchUNative ships none of them.</p></details>
-      <details><summary>What do I need?</summary><p>An Android 13 or newer handheld or phone with a recent Snapdragon is best: it is built and tested on an AYN Odin 3. Glass needs Android 13; older versions get the tint look.</p></details>
-      <details><summary>How is it related to Peanuts Native?</summary><p>SwitchUNative is Peanuts Native with its own home, store, installer and games on top, and is named after the Peanuts version it is built on. Who made each game profile is credited on the compatibility page.</p></details>
-      <details><summary>Why is the first start of a game slow?</summary><p>The first start prepares the game's shaders for your graphics driver, once. It keeps its progress if you stop, and later starts begin at once. "Play anyway" starts straight away and compiles as it goes.</p></details>
-      <details><summary>Can it run at 120 fps?</summary><p>Where the game measures time rather than counting frames, yes: The Wolf Among Us, Disco Elysium and Little Nightmares III go up to 120 on a 120 Hz screen. Others stay at their own rate so they don't run fast.</p></details>
+      <details class="glass"><summary>Is it an emulator?</summary><p>No. Each game's own code is rewritten once into a native Android port and runs straight on your device's CPU, its graphics translated to Vulkan. That is why a game needs a profile made for it first.</p></details>
+      <details class="glass"><summary>Does it come with games?</summary><p>No, and it never will. You bring the games, their updates and DLC, the keys and the firmware, from your own console. SwitchUNative ships none of them.</p></details>
+      <details class="glass"><summary>What do I need?</summary><p>An Android 13 or newer handheld or phone with a recent Snapdragon is best: it is built and tested on an AYN Odin 3. Glass needs Android 13; older versions get the tint look.</p></details>
+      <details class="glass"><summary>How is it related to Peanuts Native?</summary><p>SwitchUNative is Peanuts Native with its own home, store, installer, look and games on top. It has its own version numbers, and each release names the Peanuts Native version it is built on. Who made each game profile is credited on the compatibility page.</p></details>
+      <details class="glass"><summary>Why is the first start of a game slow?</summary><p>The first start prepares the game's shaders for your graphics driver, once, while glass cubes turn in a ring of lights that fills as it goes. It keeps its progress if you stop, and later starts begin at once. "Play anyway" starts straight away.</p></details>
+      <details class="glass"><summary>Can it run at 120 fps?</summary><p>Where the game measures time rather than counting frames, yes: DREDGE, The Wolf Among Us, Disco Elysium and Little Nightmares III go up to 120 on a 120 Hz screen. Others stay at their own rate so they don't run fast.</p></details>
     </div>
+    <div class="free glass"><div class="dot">!</div><div><b>SwitchUNative is free.</b><p>It is only ever shared here and on <a href="{{REPO}}">GitHub</a>. If you paid anyone for it, you were scammed: ask for your money back.</p></div></div>
   </section>
 
-  <div class="closing">
-    <h2>Ready to play?</h2>
+  <div class="closing glass">
+    <h2>Welcome U to <span class="grad">SwitchUNative</span>.</h2>
     <p>Download the APK, add your first game with the + on the dock.</p>
     <div class="cta">
-      <a class="btn primary" href="{{RELEASE}}">Download SwitchUNative {{APP}}</a>
+      <a class="btn primary" href="{{RELEASE}}">Download SwitchUNative {{SU}}</a>
       <a class="btn" href="compat/">Compatibility</a>
     </div>
   </div>
@@ -263,8 +359,8 @@ footer a{color:var(--text)}
   <footer>
     <div class="cols">
       <div class="col" style="max-width:340px">
-        <a class="brand" href="#" style="display:flex;color:var(--text)"><span class="mark">SU</span>SwitchUNative</a>
-        <p>Switch games on Android, natively, in a home that feels like a console.</p>
+        <a class="brand" href="#" style="color:var(--text)"><svg class="mark" viewBox="18 18 72 72" aria-hidden="true"><rect x="18" y="18" width="72" height="72" rx="20" fill="url(#mk)"/><path d="M40,38V57a14,14 0 0,0 28,0V38" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round"/><path d="M54,43.5a3,3 0 0,1 3,3v6a3,3 0 0,1 -6,0v-6a3,3 0 0,1 3,-3z" fill="#fff"/></svg>SwitchUNative</a>
+        <p>Switch games on Android, natively, in a home made of glass and light.</p>
       </div>
       <div class="col"><b>Get it</b><a href="{{RELEASE}}">Download</a><a href="{{REPO}}/blob/main/CHANGELOG.md">Changelog</a><a href="{{REPO}}/releases">All releases</a></div>
       <div class="col"><b>Games</b><a href="compat/">Compatibility</a><a href="#games">Added by SwitchUNative</a><a href="#faq">Questions</a></div>
@@ -273,5 +369,80 @@ footer a{color:var(--text)}
     <div class="legal">Not affiliated with Nintendo. SwitchUNative ships no games, keys or firmware. Game art from Nlib (TitleDB). Updated {{UPDATED}}.</div>
   </footer>
 </main>
+
+<script>
+// The hero's glass cubes and their ring of lights (the app's shader screen, in CSS 3D)
+(function () {
+  var cl = document.getElementById("cluster"), rg = document.getElementById("ring");
+  var cubes = [[0, 0, 0, 120, 22], [-150, 46, 40, 70, 17], [150, -40, -30, 80, 20], [50, 122, -80, 52, 15], [-62, -118, 70, 56, 24], [118, 98, 90, 38, 13], [-128, -72, -100, 42, 19]];
+  var faces = ["rotateY(0deg)", "rotateY(90deg)", "rotateY(180deg)", "rotateY(-90deg)", "rotateX(90deg)", "rotateX(-90deg)"];
+  cubes.forEach(function (c, k) {
+    var s = c[3], cube = document.createElement("div"), inn = document.createElement("div");
+    cube.className = "cube";
+    cube.style.transform = "translate3d(" + (c[0] - s / 2) + "px," + (c[1] - s / 2) + "px," + c[2] + "px)";
+    inn.className = "in";
+    inn.style.width = inn.style.height = s + "px";
+    inn.style.setProperty("--d", c[4] + "s");
+    inn.style.animationDelay = (-k * 2.3) + "s," + (-k * 0.9) + "s";
+    faces.forEach(function (f) { var e = document.createElement("div"); e.className = "f"; e.style.transform = f + " translateZ(" + s / 2 + "px)"; inn.appendChild(e); });
+    cube.appendChild(inn);
+    cl.appendChild(cube);
+  });
+  var n = 44, R = 230;
+  for (var i = 0; i < n; i++) {
+    var a = i / n * Math.PI * 2, d = document.createElement("b");
+    d.style.transform = "translate(" + Math.cos(a) * R + "px," + Math.sin(a) * R + "px) rotateX(-72deg)";
+    d.style.animationDelay = (-i * 0.37) + "s";
+    rg.appendChild(d);
+  }
+})();
+
+// The Glow background: soft gradient waves of light and drifting fireflies, as on Home
+(function () {
+  var cv = document.getElementById("waves"), g = cv.getContext("2d"), still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var w, h, dpr, flies = [];
+  function size() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    w = cv.width = Math.round(innerWidth * dpr); h = cv.height = Math.round(innerHeight * dpr);
+    flies = [];
+    for (var i = 0; i < 46; i++) flies.push({ x: Math.random() * w, y: Math.random() * h, r: (0.8 + Math.random() * 1.8) * dpr, s: Math.random() * 6.28, v: 0.15 + Math.random() * 0.35, k: Math.random() });
+  }
+  var waves = [[0.62, 0.9, 0.00, 0.55, "124,124,255"], [0.70, 1.3, 1.70, 0.45, "180,124,240"], [0.78, 0.7, 3.10, 0.40, "255,124,200"], [0.55, 1.1, 4.40, 0.30, "150,170,255"]];
+  function frame(ms) {
+    var t = ms / 1000;
+    g.clearRect(0, 0, w, h);
+    g.globalCompositeOperation = "lighter";
+    waves.forEach(function (q) {
+      var base = q[0] * h, amp = 0.07 * h, tint = q[4];
+      for (var pass = 0; pass < 2; pass++) {   // a wide soft glow, then the bright line in it
+        g.beginPath();
+        for (var x = -20; x <= w + 20; x += 18 * dpr) {
+          var y = base + Math.sin(x / w * 6.28 * q[1] + t * 0.25 + q[2]) * amp + Math.sin(x / w * 3.1 + t * 0.17 + q[2] * 2) * amp * 0.6;
+          if (x === -20) g.moveTo(x, y); else g.lineTo(x, y);
+        }
+        g.lineWidth = (pass ? 1.6 : 26) * dpr;
+        g.strokeStyle = "rgba(" + tint + "," + (pass ? q[3] : q[3] * 0.10) + ")";
+        g.stroke();
+      }
+    });
+    flies.forEach(function (f) {
+      f.y -= f.v * dpr; f.x += Math.sin(t * 0.6 + f.s) * 0.25 * dpr;
+      if (f.y < -10) { f.y = h + 10; f.x = Math.random() * w; }
+      var a = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.3 + f.s));
+      var gr = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 6);
+      gr.addColorStop(0, "rgba(255,255,255," + a + ")");
+      gr.addColorStop(0.25, "rgba(" + (f.k < 0.5 ? "190,170,255" : "255,170,225") + "," + a * 0.7 + ")");
+      gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(f.x, f.y, f.r * 6, 0, 6.28); g.fill();
+    });
+    g.globalCompositeOperation = "source-over";
+    if (!still) requestAnimationFrame(frame);
+  }
+  size();
+  addEventListener("resize", size);
+  requestAnimationFrame(frame);
+})();
+</script>
 </body>
 </html>

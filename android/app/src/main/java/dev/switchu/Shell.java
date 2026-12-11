@@ -43,6 +43,10 @@ public final class Shell {
         Su.Pal.load(a);
         Su.loadFonts(a);
         if (!Su.prefs(a).contains("theme_key")) Backdrop.apply(a, Backdrop.THEMES[0]);
+        else if (!Su.prefs(a).getBoolean("bg_v2", false) && "cloud".equals(Su.prefs(a).getString("theme_key", ""))) Backdrop.apply(a, Backdrop.THEMES[0]);   // the old default theme: the new one, once
+        // SWITCHU: Cubes became the default theme (2026-12-11): a player still on the old default, Glow, gets it once; any other choice stays
+        if (!Su.prefs(a).getBoolean("bg_v3", false) && "glow".equals(Su.prefs(a).getString("theme_key", ""))) Backdrop.apply(a, Backdrop.THEMES[0]);
+        Su.prefs(a).edit().putBoolean("bg_v2", true).putBoolean("bg_v3", true).apply();
         pages.clear();
         home = null;
         homeShown = false;
@@ -62,14 +66,32 @@ public final class Shell {
         });
         root.addView(layer, match());
         Glass.Look.load(a);
+        Glass.preload();   // the glass shader parsed now, before the first panel wants it
         Su.moveToShared(a);
         try { java.util.List<String> ids = new java.util.ArrayList<>(); for (String l : dev.nxnative.android.BuildConfig.NX_PROFILES.split("\n")) { String[] col = l.split("\t"); if (col.length > 0 && col[0].length() == 16) ids.add(col[0]); } Art.warm(a, ids); } catch (Throwable ignored) {}
         halo = new Halo(a);
         root.addView(halo, match());   // over SwitchU's layer and Peanuts' pages alike
         halo.watch(root);
+        warmGlass(a, root);
+        Intro.show(root);   // the reveal over everything, once per start
         fullScreen(a);
         watch(a);
         return root;
+    }
+
+    /**
+     * A panel of glass drawn once under the backdrop (hidden by it) as the app starts: the GPU builds the glass's pipeline then, not on the first page the
+     * player opens (the first glass of a quick walk through the menus came a few frames late). Gone after a moment
+     */
+    private static void warmGlass(Activity a, FrameLayout root) {
+        if (!"full".equals(Glass.mode(a))) return;
+        Glass g = new Glass(a);
+        g.radius(20);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Su.dp(a, 160), Su.dp(a, 72));
+        root.addView(g, 0, lp);
+        Glass r = new Glass(a).reading();
+        root.addView(r, 0, new FrameLayout.LayoutParams(Su.dp(a, 120), Su.dp(a, 48)));
+        root.postDelayed(() -> { root.removeView(g); root.removeView(r); }, 2500);
     }
 
     /** Back from another app (a picker): the window is drawn anew. Without this it kept its last frame until the next touch or key (seen on Android 15) */
@@ -117,6 +139,7 @@ public final class Shell {
         settings = openSettings;
         boolean ours = peanutsHome && !dev.peanuts.ui.Library.suSetup(a);
         homeShown = ours;
+        if (back != null) back.soft(!ours);
         if (ours) {
             if (home == null) { home = new Home(a); layer.addView(home, 0, match()); }
             layer.setVisibility(View.VISIBLE);

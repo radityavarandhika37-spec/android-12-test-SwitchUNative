@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Dark mode: a warm night (roasted peel browns) with the same banana yellow -->
-    <color name="bn_bg">#FF17120C</color>
-    <color name="bn_card">#FF241C14</color>
-    <color name="bn_card_stroke">#FF3A2E20</color>
-    <color name="bn_tint">#FF3A2D17</color>
-    <color name="bn_banana">#FFFFD43B</color>
-    <color name="bn_banana_deep">#FFF2B705</color>
-    <color name="bn_on_banana">#FF3B2611</color>
-    <color name="bn_text">#FFFFF1D2</color>
-    <color name="bn_text_2">#FFCDB48C</color>
-    <color name="bn_accent">#FFFFD43B</color>
+    <!-- Dark mode: SWITCHU: a deep night of the default accent (was Peanuts' roasted peel browns and banana yellow) -->
+    <color name="bn_bg">#FF0F0E17</color>
+    <color name="bn_card">#FF1A1926</color>
+    <color name="bn_card_stroke">#FF2E2B40</color>
+    <color name="bn_tint">#FF2A2550</color>
+    <color name="bn_banana">#FF9C8CFF</color>
+    <color name="bn_banana_deep">#FF8B7CFF</color>
+    <color name="bn_on_banana">#FF15131F</color>
+    <color name="bn_text">#FFF1EEFF</color>
+    <color name="bn_text_2">#FFB3ADCC</color>
+    <color name="bn_accent">#FF9C8CFF</color>
     <color name="bn_leaf">#FF7FC79A</color>
     <color name="bn_on_leaf">#FF10241A</color>
     <color name="bn_danger">#FFFF9670</color>

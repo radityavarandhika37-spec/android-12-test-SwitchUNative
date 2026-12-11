@@ -59,14 +59,17 @@ public final class Hud {
      */
     public static boolean tagOn(Context c) {
         SharedPreferences p = prefs(c);
-        return p.contains("overlay_tag") ? p.getBoolean("overlay_tag", true) : !"pill".equals(style(p));
+        return p.contains("overlay_tag") ? p.getBoolean("overlay_tag", true) : !"pill".equals(style(p)) && !"mango".equals(style(p));
     }
 
     /** The style: "table" until the player picked one */
-    static String style(SharedPreferences p) { return p.getString(STYLE, "table"); }   // PEANUTS: Table stays the default; the pill is a choice (#538)
+    static String style(SharedPreferences p) { return p.getString(STYLE, "mango"); }   // SWITCHU: MangoHUD's look by default   // PEANUTS: Table stays the default; the pill is a choice (#538)
 
     /** The place: the player's, else the top centre for the pill and the top right for the taller table and classic blocks */
-    static String corner(SharedPreferences p) { return p.getString(CORNER, "pill".equals(style(p)) ? "tc" : "tr"); }
+    static String corner(SharedPreferences p) { return p.getString(CORNER, "pill".equals(style(p)) ? "tc" : "mango".equals(style(p)) ? "tl" : "tr"); }
+
+    /** SWITCHU: whether the stats block is at the top left (the fast forward badge goes to the other side then) */
+    public static boolean topLeft(Context c) { return "tl".equals(corner(prefs(c))); }
 
     /** The preset the sheet names: the player's, else Normal for the pill and Full (every item on, Prefs.overlayItem's default) for the others */
     static String preset(SharedPreferences p) { return p.getString(PRESET, "pill".equals(style(p)) ? "normal" : HudSettings.DEFAULT_PRESET); }
@@ -99,6 +102,7 @@ public final class Hud {
         int scale = p.getInt(SCALE, 100);
         String style = style(p);
         if ("classic".equals(style)) { graphOff(); return scaled(classic, scale); }
+        if ("mango".equals(style)) return scaled(mango(c, rate, fresh, level, cap, batTemp, batLevel, charging, rss, memTotal, memAvail, memLow), scale);
         if ("pill".equals(style)) return fit(c, pill(c, p, rate, fresh, level, batTemp, batLevel, charging, memTotal, memAvail, memLow), Math.round(scale * PILL_BASE));
         List<Row> rows = new ArrayList<>();
         boolean fps = item(c, "fps"), dot = item(c, "throttle");
@@ -248,8 +252,25 @@ public final class Hud {
         boolean pill = "pill".equals(style(p));
         float dp = view.getResources().getDisplayMetrics().density;
         if (pill) fitTo(view, view.getMeasuredWidth());
-        if (pill && !(view.getBackground() instanceof PillBg)) view.setBackground(new PillBg());
-        else if (!pill && view.getBackground() instanceof PillBg) {
+        boolean mango = "mango".equals(style(p));
+        if (mango && !(view.getBackground() instanceof MangoBg)) {   // MangoHUD's box: near black at half strength, a little more room round the rows
+            view.setBackground(new MangoBg(4 * dp));
+            view.setPadding(Math.round(7 * dp), Math.round(5 * dp), Math.round(7 * dp), Math.round(5 * dp));
+            if (view instanceof android.widget.TextView) {
+                android.widget.TextView tv = (android.widget.TextView) view;
+                tv.setShadowLayer(0, 0, 0, 0);
+                tv.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);   // its rows line up at the left, as MangoHUD's
+            }
+        } else if (!mango && view.getBackground() instanceof MangoBg) {
+            view.setPadding(Math.round(3 * dp), Math.round(1 * dp), Math.round(3 * dp), Math.round(1 * dp));
+            if (view instanceof android.widget.TextView) {
+                ((android.widget.TextView) view).setShadowLayer(2, 0, 0, android.graphics.Color.BLACK);
+                ((android.widget.TextView) view).setGravity(android.view.Gravity.TOP | android.view.Gravity.END);
+            }
+        }
+        if (mango) { /* its box set above */ }
+        else if (pill && !(view.getBackground() instanceof PillBg)) view.setBackground(new PillBg());
+        else if (!pill && (view.getBackground() instanceof PillBg || view.getBackground() instanceof MangoBg)) {
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
             bg.setColor(0x80000000);
             bg.setCornerRadius(3 * dp);
@@ -344,6 +365,121 @@ public final class Hud {
         s.insert(0, " ").append(' ');   // room for the round ends (Hud.margins)
         s.setSpan(new TypefaceSpan("monospace"), 0, s.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
         return s;
+    }
+
+    // ---- SWITCHU: MangoHUD's look (Steam Deck's performance overlay): a coloured name per row, white numbers with small units, Unispace ----
+
+    /** MangoHUD's own colours: gpu_color, cpu_color, ram_color, battery_color, engine_color, its text and its units */
+    static final int M_GPU = 0xFF2E9762, M_CPU = 0xFF2E97CB, M_RAM = 0xFFC26693, M_BAT = 0xFFFF9078, M_ENGINE = 0xFFEB5B5B, M_TEXT = 0xFFFFFFFF, M_UNIT = 0xFFD8D8D8;
+    private static android.graphics.Typeface uniRg, uniBd;
+    private static boolean uniTried;
+
+    /** Unispace (Ray Larabie, CC0: assets/fonts), the font gamescope's MangoHUD shows on the Steam Deck; monospace when it cannot be read */
+    static android.graphics.Typeface unispace(Context c, boolean bold) {
+        if (!uniTried) {
+            uniTried = true;
+            try { uniRg = android.graphics.Typeface.createFromAsset(c.getAssets(), "fonts/unispace_rg.otf"); uniBd = android.graphics.Typeface.createFromAsset(c.getAssets(), "fonts/unispace_bd.otf"); }
+            catch (Throwable t) { uniRg = uniBd = null; }
+        }
+        android.graphics.Typeface t = bold ? uniBd : uniRg;
+        return t != null ? t : android.graphics.Typeface.MONOSPACE;
+    }
+
+    /** MangoHUD's box behind the block */
+    static final class MangoBg extends android.graphics.drawable.GradientDrawable {
+        MangoBg(float radius) { setColor(0x80020202); setCornerRadius(radius); }
+    }
+
+    /** The rows, as MangoHUD lays them out: the name, then each value right-aligned in its column with its unit after it */
+    private static CharSequence mango(Context c, float[] rate, boolean fresh, int level, float cap, float batTemp, int batLevel, boolean charging,
+                                      long rss, long memTotal, long memAvail, boolean memLow) {
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        boolean fps = item(c, "fps");
+        int n = item(c, "graph") || (fps && fresh) ? readFrames() : 0;
+        float target = n >= 10 ? FrameStats.median(frames, n) : Float.NaN;
+        android.graphics.Typeface rg = unispace(c, false), bd = unispace(c, true);
+        if (item(c, "gpu") && fresh && rate[5] >= 0) {
+            mRow(s, "GPU", M_GPU, bd);
+            mCell(s, String.format(Locale.ROOT, "%.1f", rate[5]), "ms", M_TEXT, bd, 5);
+            String drv = driver;
+            if (item(c, "driver") && drv != null) mCell(s, drv, "", M_UNIT, rg, 0);
+        }
+        if (item(c, "cpu") && !Float.isNaN(cap) || item(c, "soc")) {
+            int t = SocTemp.celsius();
+            boolean any = item(c, "cpu") && !Float.isNaN(cap) || t != SocZones.NONE;
+            if (any) {
+                mRow(s, "CPU", M_CPU, bd);
+                if (item(c, "cpu") && !Float.isNaN(cap)) mCell(s, String.format(Locale.ROOT, "%.0f", cap * 100f), "%", cap < 0.65f ? LEVEL[2] : cap < 0.85f ? YELLOW : M_TEXT, bd, 5);
+                if (t != SocZones.NONE && item(c, "soc")) mCell(s, String.valueOf(t), "°C", t >= SocTemp.HOT ? RED : t >= 70 ? YELLOW : M_TEXT, bd, 4);
+            }
+        }
+        if (item(c, "memory") && (rss >= 0 || memTotal > 0)) {
+            mRow(s, "RAM", M_RAM, bd);
+            if (memTotal > 0) mCell(s, String.format(Locale.ROOT, "%.1f", (memTotal - memAvail) / GIB), memLow ? "GiB low" : "GiB", warn(FrameStats.ramLevel(memTotal - memAvail, memTotal, memLow)), bd, 5);
+            if (rss >= 0) mCell(s, String.format(Locale.ROOT, "%.1f", rss / GIB), "game", M_TEXT, bd, 4);
+        }
+        if (item(c, "battery") && batLevel >= 0) {
+            mRow(s, "BATT", M_BAT, bd);
+            mCell(s, String.valueOf(batLevel), charging ? "%+" : "%", M_TEXT, bd, 5);
+            if (!Float.isNaN(batTemp)) mCell(s, String.format(Locale.ROOT, "%.0f", batTemp), "°C", warn(FrameStats.batteryLevel(batTemp)), bd, 4);
+        }
+        if (fps || item(c, "throttle")) {
+            mRow(s, "FPS", M_ENGINE, bd);
+            if (fps) {
+                String v = !fresh ? "--" : rate[3] == 1 || rate[3] == 2 ? String.format(Locale.ROOT, "%.0f>%.0f", rate[0], rate[1]) : String.format(Locale.ROOT, "%.0f", rate[0]);
+                mCell(s, v, "FPS", M_TEXT, bd, 5);
+                if (fresh && !Float.isNaN(rate[2])) mCell(s, String.format(Locale.ROOT, "%.1f", rate[2]), "ms", !Float.isNaN(target) ? warn(FrameStats.level(rate[2], target)) : M_TEXT, bd, 4);
+            }
+            if (item(c, "throttle")) {
+                s.append(' ');
+                int d = s.length();
+                s.append('●');
+                s.setSpan(new ForegroundColorSpan(level >= 0 && level <= 2 ? LEVEL[level] : 0xFF888888), d, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        boolean bars = false;
+        if (item(c, "graph") && n >= 10) {
+            int shown = Math.min(BARS, n);
+            if (s.length() > 0) s.append('\n');
+            int a = s.length();
+            s.append("frametime");
+            s.setSpan(new ForegroundColorSpan(M_UNIT), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new RelativeSizeSpan(0.7f), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.append('\n');
+            int hs = s.length();
+            s.append(FrameStats.placeholder(frames, n - shown, shown, target));
+            s.setSpan(new HistogramSpan(22), hs, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            bars = true;
+        }
+        if (!bars) graphOff();
+        if (s.length() == 0) return null;
+        s.setSpan(new TypefaceSpan(rg), 0, s.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+        return s;
+    }
+
+    /** A row's name in its colour, bold, padded to MangoHUD's column */
+    private static void mRow(SpannableStringBuilder s, String name, int color, android.graphics.Typeface bd) {
+        if (s.length() > 0) s.append('\n');
+        int a = s.length();
+        s.append(name);
+        s.setSpan(new ForegroundColorSpan(color), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new TypefaceSpan(bd), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        for (int i = name.length(); i < 5; i++) s.append(' ');
+    }
+
+    /** A value right-aligned in width chars, in bold, then its unit small and dim */
+    private static void mCell(SpannableStringBuilder s, String value, String unit, int color, android.graphics.Typeface bd, int width) {
+        s.append(' ');
+        for (int i = value.length(); i < width; i++) s.append(' ');
+        int a = s.length();
+        s.append(value);
+        s.setSpan(new ForegroundColorSpan(color), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new TypefaceSpan(bd), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (unit.isEmpty()) return;
+        int u = s.length();
+        s.append(unit);
+        s.setSpan(new ForegroundColorSpan(M_UNIT), u, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new RelativeSizeSpan(0.62f), u, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
     /** A value of the second rank: the dimmer white, or the status's yellow or red at full strength */

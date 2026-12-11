@@ -98,7 +98,8 @@ public final class GameMenu extends FrameLayout {
 
         sheet = new LinearLayout(c);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setBackgroundColor(Look.SHEET);
+        Look.accent(c);
+        sheet.setBackground(dev.switchu.GameGlass.sheet(sheet, 22, false));   // SWITCHU: frosted liquid glass over the game
         sheet.setElevation(Look.dp(c, 16));
         sheet.setPadding(Look.dp(c, 10), Look.dp(c, 12), Look.dp(c, 10), Look.dp(c, 10));
         sheet.setClickable(true);   // a touch on the sheet's empty part does not reach the scrim or the game
@@ -329,9 +330,7 @@ public final class GameMenu extends FrameLayout {
     }
 
     private Drawable withRing(Context c) {
-        android.graphics.drawable.GradientDrawable d = Look.round(Look.ROW, Look.dp(c, 10));
-        d.setStroke(Math.round(2.5f * c.getResources().getDisplayMetrics().density), Look.YELLOW);
-        return d;
+        return new android.graphics.drawable.LayerDrawable(new Drawable[] { Look.round(Look.ROW, Look.dp(c, 10)), Look.ring(c, 10, 2.5f, 0x26) });
     }
 
     private void reveal() {

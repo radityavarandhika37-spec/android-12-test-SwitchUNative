@@ -14,6 +14,16 @@ With **Cheats** off, nothing is passed to the game and the quick menu has no Che
 
 **Warning:** a cheated value is written into the game's memory, and the game stores it when it saves. A cheat turned off leaves the last value in place, and the game's next save keeps it. If you care about a save, keep a copy ([Saves and storage](Saves-and-Storage)).
 
+## Cheats that come with SwitchUNative
+
+SwitchUNative carries the gameplay cheats of [switch-cheats-db](https://github.com/HamletDuFromage/switch-cheats-db) (GBAtemp's collection; all credit to the codes' authors) for the games it supports. They are installed at the app's first start.
+
+- **Settings > Cheats & saves > Install preloaded cheats** installs the cheats that came with this app version again.
+- **Update cheats** takes the newest release of the database from GitHub now; the app also checks once a day by itself.
+- **Import custom cheat** takes an Atmosphère cheat file (`<build ID>.txt`) or a zip of them and adds it to every game in your library whose build it is for.
+- In a game's **Mods & Cheats**, **Enable cheats** shows every cheat for the game; each is off until you switch it, here or in the Quick menu while the game runs. With it off the game starts without cheats.
+- **Cheats for another version**: when the database has cheats for other builds of the game only, the page offers them. They were made for another version: code cheats may crash the game, pointer cheats sometimes work.
+
 ## The files
 
 - **The game's own file** comes with the app and is copied into the game's pack by Prepare. If the row says "Prepare again to add it to this game's pack", run **Storage > Prepare again** ([First start and Prepare](First-Start-and-Prepare)).

@@ -82,8 +82,23 @@ final class TouchControls extends View {
     private boolean editing;
     private int dragG = -1, dragId = -1, pinchId = -1;   // dragG: a group, GROUPS for the picture
     private float lastX, lastY, pinchD0, pinchS0;
-    private final RectF[] tool = new RectF[5];   // the editor's buttons: Top, Centre, Bottom, Reset, Done
-    private static final String[] TOOL = {"Top", "Centre", "Bottom", "Reset", "Done"};
+    // SWITCHU: the editor's buttons: Groups / Buttons (move a whole group or one control), All games / This game (the layout's scope), + Combo, Hide / Remove
+    // (the selected control), Opacity, Reset, Done
+    private static final int T_MODE = 0, T_SCOPE = 1, T_COMBO = 2, T_REMOVE = 3, T_OPACITY = 4, T_RESET = 5, T_DONE = 6, TOOLS = 7;
+    private final RectF[] tool = new RectF[TOOLS];
+
+    // SWITCHU: one control at a time (moved by cdx, cdy units and scaled by csc after its group, or hidden), the player's combo buttons (one control pressing
+    // several buttons at once: the host presses a control's whole mask), and a layout of this game's own instead of the one for every game
+    private String game;            // the running game's title id
+    private boolean perGame;        // this game has its own layout (Prefs "pergame#<id>")
+    private boolean single;         // the editor moves one control, not its group
+    private int sel = -1;           // the editor's selected control
+    private int ndef;               // the automatic layout's controls; the combos follow them
+    private final float[] cdx = new float[MAX], cdy = new float[MAX], csc = new float[MAX];
+    private final boolean[] hidden = new boolean[MAX];
+    private final long[] comboMask = new long[MAX];
+    private final String[] comboLabel = new String[MAX];
+    private int ncombo;
 
     private final long[] pressed = new long[MAX], prev = new long[MAX];
     private final float[] sticks = new float[4];
@@ -102,6 +117,8 @@ final class TouchControls extends View {
         scale = prefs().getFloat("scale", 1f);
         haptics = prefs().getBoolean("haptics", true);
         shown = prefs().getBoolean("shown", true);
+        Arrays.fill(csc, 1);
+        dev.peanuts.ingame.Look.accent(c);   // SWITCHU: the controls' touch of the accent
         line.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
         text.setFakeBoldText(true);
@@ -226,9 +243,12 @@ final class TouchControls extends View {
         add(STICK, 0, 1, SHAPE_ROUND, rx, ry, rRight, "");
         float diagR = (rRight + rClick + 6 * d) * 0.7071f;
         add(BUTTON, RS, 0, SHAPE_ROUND, rx - diagR, ry - diagR, rClick, "R3");
+        ndef = n;
+        // SWITCHU: the player's combos, in a row low in the middle until they are moved
+        for (int k = 0; k < ncombo && n < MAX; k++) add(BUTTON, comboMask[k], 0, SHAPE_ROUND, w / 2f + (k - (ncombo - 1) / 2f) * 62 * d, h - m - 26 * d, 24 * d, comboLabel[k]);
         // Push apart what still overlaps (a large size on a small screen): the later control moves towards the middle
         for (int pass = 0; pass < 4; pass++)
-            for (int j = 0; j < n; j++)
+            for (int j = 0; j < ndef; j++)
                 for (int i = 0; i < j; i++) {
                     float dx = cx[j] - cx[i], dy = cy[j] - cy[i], need = r[i] + r[j] + 2 * d;
                     if (dx * dx + dy * dy >= need * need) continue;
@@ -236,12 +256,16 @@ final class TouchControls extends View {
                     cx[j] += cx[j] < w / 2f ? move : -move;
                 }
         groups(w, h, u);
+        for (int i = 0; i < n; i++) {   // SWITCHU: each control as the player left it, inside the view
+            cx[i] += cdx[i] * u; cy[i] += cdy[i] * u; r[i] *= csc[i];
+            cx[i] = Math.max(r[i], Math.min(w - r[i], cx[i])); cy[i] = Math.max(r[i], Math.min(h - r[i], cy[i]));
+        }
         tr = 10 * u; tx = w / 2f; ty = m + tr;   // small and faint (onDraw); its touch area is larger (onToggle)
         // The host's units: centres normalized to the view, radii in units of its height; a stick's grab ring is its own (input_map.c)
         float[] f = new float[n * 6];
         for (int i = 0; i < n; i++) {
             f[6 * i] = kind[i]; f[6 * i + 1] = buttons[i]; f[6 * i + 2] = stick[i];
-            f[6 * i + 3] = cx[i] / w; f[6 * i + 4] = cy[i] / h; f[6 * i + 5] = r[i] / h;
+            f[6 * i + 3] = cx[i] / w; f[6 * i + 4] = cy[i] / h; f[6 * i + 5] = hidden[i] ? 0 : r[i] / h;   // a hidden control takes no touch
         }
         int kept = input ? Native.touchControlsSet(f) : -1;
         boolean was = available;
@@ -255,6 +279,7 @@ final class TouchControls extends View {
 
     // ---- The user's layout: groups moved and scaled, the picture placed, kept per screen shape ----
     private int groupOf(int i) {
+        if (i >= ndef) return -1;   // a combo: in no group
         long b = buttons[i];
         if (kind[i] == STICK) return stick[i] == 0 ? 0 : 3;
         if (kind[i] == DPAD) return 1;
@@ -286,24 +311,50 @@ final class TouchControls extends View {
 
     private boolean custom() {
         for (int g = 0; g < GROUPS; g++) if (gdx[g] != 0 || gdy[g] != 0 || gsc[g] != 1) return true;
+        if (ncombo > 0) return true;
+        for (int i = 0; i < MAX; i++) if (cdx[i] != 0 || cdy[i] != 0 || csc[i] != 1 || hidden[i]) return true;
         return placeX != 0.5f || placeY != defY();
     }
 
+    /** SWITCHU: the running game (GameActivity, before the first layout): its own layout when it has one */
+    void setGame(String titleId) { game = titleId; if (prof != null) { load(); relayout(); } }
+
+    /** The keys' suffix: this screen shape, and this game when it has its own layout */
+    private String at() { return "@" + prof + scope(); }
+    private String scope() { return perGame && game != null ? "#" + game : ""; }
+
     private void load() {
         button = toggleButton(getContext());
+        perGame = game != null && prefs().getBoolean("pergame#" + game, false);
         for (int g = 0; g < GROUPS; g++) {
-            String[] v = prefs().getString("group" + g + "@" + prof, "0 0 1").split(" ");
+            String[] v = prefs().getString("group" + g + at(), "0 0 1").split(" ");
             try { gdx[g] = Float.parseFloat(v[0]); gdy[g] = Float.parseFloat(v[1]); gsc[g] = Float.parseFloat(v[2]); }
             catch (RuntimeException e) { gdx[g] = 0; gdy[g] = 0; gsc[g] = 1; }
         }
-        String[] v = prefs().getString("picture@" + prof, "0.5 " + defY()).split(" ");
+        ncombo = 0;
+        for (String cmb : prefs().getString("combos" + scope(), "").split("\\|")) {   // mask:label, one per combo
+            int k = cmb.indexOf(':');
+            if (k <= 0 || ncombo >= MAX - 17) continue;
+            try { comboMask[ncombo] = Long.parseLong(cmb.substring(0, k)); comboLabel[ncombo] = cmb.substring(k + 1); ncombo++; } catch (RuntimeException ignored) {}
+        }
+        for (int i = 0; i < MAX; i++) {
+            String[] c = prefs().getString("ctl" + i + at(), "0 0 1 0").split(" ");
+            try { cdx[i] = Float.parseFloat(c[0]); cdy[i] = Float.parseFloat(c[1]); csc[i] = Float.parseFloat(c[2]); hidden[i] = c.length > 3 && "1".equals(c[3]); }
+            catch (RuntimeException e) { cdx[i] = cdy[i] = 0; csc[i] = 1; hidden[i] = false; }
+        }
+        String[] v = prefs().getString("picture" + at(), "0.5 " + defY()).split(" ");
         try { placeX = Float.parseFloat(v[0]); placeY = Float.parseFloat(v[1]); } catch (RuntimeException e) { placeX = 0.5f; placeY = defY(); }
     }
 
     private void saveLayout() {
         SharedPreferences.Editor e = prefs().edit();
-        for (int g = 0; g < GROUPS; g++) e.putString("group" + g + "@" + prof, gdx[g] + " " + gdy[g] + " " + gsc[g]);
-        e.putString("picture@" + prof, placeX + " " + placeY).commit();   // commit: the game process may end right after (Stop)
+        for (int g = 0; g < GROUPS; g++) e.putString("group" + g + at(), gdx[g] + " " + gdy[g] + " " + gsc[g]);
+        for (int i = 0; i < MAX; i++) e.putString("ctl" + i + at(), cdx[i] + " " + cdy[i] + " " + csc[i] + " " + (hidden[i] ? 1 : 0));
+        StringBuilder cb = new StringBuilder();
+        for (int k = 0; k < ncombo; k++) { if (cb.length() > 0) cb.append('|'); cb.append(comboMask[k]).append(':').append(comboLabel[k].replace("|", "")); }
+        e.putString("combos" + scope(), cb.toString());
+        if (game != null) e.putBoolean("pergame#" + game, perGame);
+        e.putString("picture" + at(), placeX + " " + placeY).commit();   // commit: the game process may end right after (Stop)
     }
 
     private void relayout() { layout(getWidth(), getHeight()); }
@@ -334,13 +385,14 @@ final class TouchControls extends View {
     }
 
     private void endEditLayout() {
-        editing = false; dragG = -1; dragId = -1; pinchId = -1;
+        editing = false; dragG = -1; dragId = -1; pinchId = -1; sel = -1;
         saveLayout(); relayout();
         if (onEditEnd != null) onEditEnd.run();
     }
 
     private void resetLayout() {
         Arrays.fill(gdx, 0); Arrays.fill(gdy, 0); Arrays.fill(gsc, 1); placeX = 0.5f; placeY = defY();
+        Arrays.fill(cdx, 0); Arrays.fill(cdy, 0); Arrays.fill(csc, 1); Arrays.fill(hidden, false); sel = -1;   // the combos stay, back in their row
         relayout(); saveLayout();
     }
 
@@ -372,7 +424,13 @@ final class TouchControls extends View {
                 for (int k = 0; k < tool.length; k++) if (tool[k] != null && tool[k].contains(x, y)) { toolTap(k); return true; }
                 dragG = -1;
                 float pad = 10 * unit();
-                for (int g = 0; g < GROUPS; g++)
+                if (single) {   // SWITCHU: the control under the finger, alone (the nearest when two are close)
+                    int best = -1; float bd = Float.MAX_VALUE;
+                    for (int q = 0; q < n; q++) { float dd = (float) Math.hypot(x - cx[q], y - cy[q]); if (dd <= r[q] + pad && dd < bd) { bd = dd; best = q; } }
+                    sel = best;
+                    if (best >= 0) { dragG = GROUPS + 1; dragId = id; lastX = x; lastY = y; invalidate(); return true; }
+                }
+                for (int g = 0; g < GROUPS && !single; g++)
                     if (gbox[g] != null && x >= gbox[g].left - pad && x <= gbox[g].right + pad && y >= gbox[g].top - pad && y <= gbox[g].bottom + pad) { dragG = g; break; }
                 if (dragG < 0 && x >= picX * getWidth() && x <= (picX + picW) * getWidth() && y >= picY * getHeight() && y <= (picY + picH) * getHeight()) dragG = GROUPS;
                 dragId = id; lastX = x; lastY = y;
@@ -380,10 +438,10 @@ final class TouchControls extends View {
                 return true;
             }
             case MotionEvent.ACTION_POINTER_DOWN:
-                if (dragG >= 0 && dragG < GROUPS && pinchId < 0) {
+                if ((dragG >= 0 && dragG < GROUPS || dragG == GROUPS + 1 && sel >= 0) && pinchId < 0) {
                     int j = e.findPointerIndex(dragId);
                     if (j < 0) return true;
-                    pinchId = id; pinchD0 = (float) Math.hypot(x - e.getX(j), y - e.getY(j)); pinchS0 = gsc[dragG];
+                    pinchId = id; pinchD0 = (float) Math.hypot(x - e.getX(j), y - e.getY(j)); pinchS0 = dragG == GROUPS + 1 ? csc[sel] : gsc[dragG];
                 }
                 return true;
             case MotionEvent.ACTION_MOVE: {
@@ -392,7 +450,11 @@ final class TouchControls extends View {
                 float mx = e.getX(j), my = e.getY(j), u = unit();
                 if (pinchId >= 0) {
                     int q = e.findPointerIndex(pinchId);
-                    if (q >= 0 && pinchD0 > 0) gsc[dragG] = Math.max(0.5f, Math.min(2f, pinchS0 * (float) Math.hypot(mx - e.getX(q), my - e.getY(q)) / pinchD0));
+                    float s = q >= 0 && pinchD0 > 0 ? pinchS0 * (float) Math.hypot(mx - e.getX(q), my - e.getY(q)) / pinchD0 : -1;
+                    if (s > 0 && dragG == GROUPS + 1) csc[sel] = Math.max(0.4f, Math.min(2.5f, s));
+                    else if (s > 0) gsc[dragG] = Math.max(0.5f, Math.min(2f, s));
+                } else if (dragG == GROUPS + 1) {
+                    cdx[sel] += (mx - lastX) / u; cdy[sel] += (my - lastY) / u;
                 } else if (dragG < GROUPS) {
                     gdx[dragG] += (mx - lastX) / u; gdy[dragG] += (my - lastY) / u;
                 } else {
@@ -428,10 +490,62 @@ final class TouchControls extends View {
 
     private void toolTap(int k) {
         if (haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        if (k <= 2) { placeY = k * 0.5f; relayout(); saveLayout(); }
-        else if (k == 3) resetLayout();
-        else { endEditLayout(); Native.note("on-screen controls: layout kept for screen " + prof + (custom() ? "" : " (the automatic one)")); }
+        switch (k) {
+            case T_MODE: single = !single; sel = -1; break;
+            case T_SCOPE:   // this game's own layout starts as a copy of the one it had; back to every game's, this game's is kept for later
+                if (game == null) break;
+                if (!perGame) { perGame = true; saveLayout(); }
+                else { saveLayout(); perGame = false; prefs().edit().putBoolean("pergame#" + game, false).commit(); load(); }
+                sel = -1; relayout();
+                Native.note("on-screen controls: " + (perGame ? "this game's own layout" : "the layout for every game"));
+                break;
+            case T_COMBO: addCombo(); break;
+            case T_REMOVE:
+                if (sel >= ndef) removeCombo(sel - ndef);
+                else if (sel >= 0) { hidden[sel] = !hidden[sel]; relayout(); saveLayout(); }
+                break;
+            case T_OPACITY: opacity = opacity >= 0.99f ? 0.2f : Math.min(1f, Math.round(opacity * 10 + 1) / 10f); save(); break;
+            case T_RESET: resetLayout(); break;
+            default: endEditLayout(); Native.note("on-screen controls: layout kept for screen " + prof + scope() + (custom() ? "" : " (the automatic one)"));
+        }
         invalidate();
+    }
+
+    private static final String[] COMBO_NAMES = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "+", "−", "L3", "R3", "↑", "↓", "←", "→"};
+    private static final long[] COMBO_BITS = {A, B, X, Y, L, R, ZL, ZR, PLUS, MINUS, LS, RS, UP, DOWN, LEFT, RIGHT};
+
+    /** SWITCHU: a combo button: the buttons it presses together, picked in a list; it appears low in the middle, to be moved where it suits */
+    private void addCombo() {
+        if (n >= MAX) { Native.note("on-screen controls: no room for another combo"); return; }
+        boolean[] on = new boolean[COMBO_NAMES.length];
+        new android.app.AlertDialog.Builder(getContext())
+                .setTitle("Combo button: what it presses")
+                .setMultiChoiceItems(COMBO_NAMES, on, (d, which, v) -> on[which] = v)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Add", (d, w) -> {
+                    long mask = 0; StringBuilder lb = new StringBuilder();
+                    for (int i = 0; i < on.length; i++) if (on[i]) { mask |= COMBO_BITS[i]; if (lb.length() > 0) lb.append('+'); lb.append(COMBO_NAMES[i]); }
+                    if (mask == 0) return;
+                    int k = ncombo++;
+                    comboMask[k] = mask; comboLabel[k] = lb.length() <= 7 ? lb.toString() : "Combo";
+                    int idx = ndef + k;
+                    cdx[idx] = cdy[idx] = 0; csc[idx] = 1; hidden[idx] = false;
+                    relayout(); saveLayout(); sel = idx; single = true; invalidate();
+                    Native.note("on-screen controls: combo " + comboLabel[k] + " added (mask " + mask + ")");
+                }).show();
+    }
+
+    private void removeCombo(int k) {
+        if (k < 0 || k >= ncombo) return;
+        for (int j = k; j < ncombo - 1; j++) {
+            comboMask[j] = comboMask[j + 1]; comboLabel[j] = comboLabel[j + 1];
+            int a = ndef + j, b = a + 1;
+            cdx[a] = cdx[b]; cdy[a] = cdy[b]; csc[a] = csc[b]; hidden[a] = hidden[b];
+        }
+        ncombo--;
+        int last = ndef + ncombo;
+        if (last < MAX) { cdx[last] = cdy[last] = 0; csc[last] = 1; hidden[last] = false; }
+        sel = -1; relayout(); saveLayout();
     }
 
     // ---- Touches: the show / hide button is the launcher's; every other pointer goes to the host ----
@@ -521,11 +635,22 @@ final class TouchControls extends View {
         drawControls(c);
     }
 
+    /** SWITCHU: a light touch of the accent: the rim white tinted a little towards its two colours across the control, a held control filled with its gradient */
+    private android.graphics.Shader rim(int i, float strength, int a) {
+        int c1 = dev.peanuts.ingame.Look.mix(0xFFFFFFFF, dev.peanuts.ingame.Look.YELLOW, strength), c2 = dev.peanuts.ingame.Look.mix(0xFFFFFFFF, dev.peanuts.ingame.Look.YELLOW2, strength);
+        return new android.graphics.LinearGradient(cx[i] - r[i], cy[i] - r[i], cx[i] + r[i], cy[i] + r[i], dev.peanuts.ingame.Look.alpha(c1, a), dev.peanuts.ingame.Look.alpha(c2, a), android.graphics.Shader.TileMode.CLAMP);
+    }
+
     private void drawControls(Canvas c) {
         for (int i = 0; i < n; i++) {
+            if (hidden[i] && !editing) continue;
             boolean held = pressed[i] != 0;
+            fill.setShader(null);
             fill.setColor(held ? Color.argb(alpha(0.55f), 255, 255, 255) : Color.argb(alpha(0.35f), 0, 0, 0));
+            if (held) fill.setShader(rim(i, 0.55f, alpha(0.8f)));
             line.setColor(Color.argb(alpha(0.9f), 255, 255, 255));
+            line.setShader(rim(i, 0.38f, alpha(0.92f)));
+            if (editing && hidden[i]) { fill.setShader(null); fill.setColor(Color.argb(40, 0, 0, 0)); line.setShader(null); line.setColor(Color.argb(90, 255, 255, 255)); }
             if (kind[i] == STICK) drawStick(c, i);
             else if (kind[i] == DPAD) drawDpad(c, i);
             else {
@@ -537,45 +662,62 @@ final class TouchControls extends View {
                     c.drawCircle(cx[i], cy[i], r[i], fill);
                     c.drawCircle(cx[i], cy[i], r[i], line);
                 }
-                text.setColor(held ? Color.argb(alpha(1f), 0, 0, 0) : Color.argb(alpha(1f), 255, 255, 255));
+                text.setColor(Color.argb(alpha(1f), 255, 255, 255));
                 text.setTextSize(r[i] * (label[i].length() > 1 ? 0.72f : 0.95f));
                 c.drawText(label[i], cx[i], cy[i] - (text.descent() + text.ascent()) / 2, text);
             }
         }
+        fill.setShader(null);
+        line.setShader(null);
     }
 
     /** The editor: the picture's outline, each group's frame (the one held filled), the buttons along the top and what to do */
     private void drawEditor(Canvas c, float dp) {
         int w = getWidth(), h = getHeight();
         float u = unit();
-        line.setColor(Color.argb(200, 255, 210, 60));
+        int acc = dev.peanuts.ingame.Look.YELLOW, ar = Color.red(acc), ag = Color.green(acc), ab = Color.blue(acc);
+        line.setColor(Color.argb(200, ar, ag, ab));
         rect.set(picX * w, picY * h, (picX + picW) * w, (picY + picH) * h);
-        if (dragG == GROUPS) { fill.setColor(Color.argb(50, 255, 210, 60)); c.drawRect(rect, fill); }
+        if (dragG == GROUPS) { fill.setColor(Color.argb(50, ar, ag, ab)); c.drawRect(rect, fill); }
         c.drawRect(rect, line);
-        for (int g = 0; g < GROUPS; g++) {
+        if (single) {   // one control at a time: a ring round each, the selected one in the accent
+            for (int i = 0; i < n; i++) {
+                line.setColor(i == sel ? Color.argb(255, ar, ag, ab) : Color.argb(110, 255, 255, 255));
+                c.drawCircle(cx[i], cy[i], r[i] + 5 * u, line);
+            }
+        }
+        for (int g = 0; g < GROUPS && !single; g++) {
             if (gbox[g] == null) continue;
-            line.setColor(g == dragG ? Color.argb(255, 255, 210, 60) : Color.argb(160, 255, 255, 255));
+            line.setColor(g == dragG ? Color.argb(255, ar, ag, ab) : Color.argb(160, 255, 255, 255));
             rect.set(gbox[g]); rect.inset(-4 * u, -4 * u);
-            if (g == dragG) { fill.setColor(Color.argb(60, 255, 210, 60)); c.drawRoundRect(rect, 8 * u, 8 * u, fill); }
+            if (g == dragG) { fill.setColor(Color.argb(60, ar, ag, ab)); c.drawRoundRect(rect, 8 * u, 8 * u, fill); }
             c.drawRoundRect(rect, 8 * u, 8 * u, line);
         }
-        float bw = 74 * u, bh = 34 * u, gap = 8 * u, x = (w - (TOOL.length * bw + (TOOL.length - 1) * gap)) / 2, y = 14 * u;
-        text.setTextSize(15 * u);
-        for (int k = 0; k < TOOL.length; k++, x += bw + gap) {
+        String[] names = {single ? "Buttons" : "Groups", perGame ? "This game" : "All games", "+ Combo", sel >= ndef ? "Remove" : sel >= 0 && hidden[sel] ? "Show" : "Hide",
+                "Opacity " + Math.round(opacity * 100) + "%", "Reset", "Done"};
+        float bw = 86 * u, bh = 34 * u, gap = 7 * u, x = (w - (TOOLS * bw + (TOOLS - 1) * gap)) / 2, y = 14 * u;
+        if (x < 4 * u) { bw = (w - 8 * u - (TOOLS - 1) * gap) / TOOLS; x = 4 * u; }   // a narrow (portrait) screen: they share its width
+        text.setTextSize(Math.min(14 * u, bw / 6.2f));
+        for (int k = 0; k < TOOLS; k++, x += bw + gap) {
             if (tool[k] == null) tool[k] = new RectF();
             tool[k].set(x, y, x + bw, y + bh);
-            boolean cur = k <= 2 && Math.abs(placeY - k * 0.5f) < 0.01f;
-            fill.setColor(k == 4 ? Color.argb(230, 255, 210, 60) : cur ? Color.argb(230, 255, 255, 255) : Color.argb(200, 40, 40, 40));
-            c.drawRoundRect(tool[k], 8 * u, 8 * u, fill);
-            line.setColor(Color.argb(220, 255, 255, 255));
-            c.drawRoundRect(tool[k], 8 * u, 8 * u, line);
-            text.setColor(k == 4 || cur ? Color.BLACK : Color.WHITE);
-            c.drawText(TOOL[k], tool[k].centerX(), tool[k].centerY() - (text.descent() + text.ascent()) / 2, text);
+            boolean cur = k == T_MODE && single || k == T_SCOPE && perGame, off = k == T_REMOVE && sel < 0 || k == T_SCOPE && game == null;
+            fill.setShader(k == T_DONE || cur ? new android.graphics.LinearGradient(tool[k].left, 0, tool[k].right, 0, dev.peanuts.ingame.Look.YELLOW, dev.peanuts.ingame.Look.YELLOW2, android.graphics.Shader.TileMode.CLAMP) : null);
+            fill.setColor(Color.argb(off ? 120 : 210, 30, 30, 36));
+            c.drawRoundRect(tool[k], 10 * u, 10 * u, fill);
+            fill.setShader(null);
+            line.setColor(Color.argb(off ? 80 : 200, 255, 255, 255));
+            c.drawRoundRect(tool[k], 10 * u, 10 * u, line);
+            text.setColor(Color.argb(off ? 110 : 255, 255, 255, 255));
+            c.drawText(names[k], tool[k].centerX(), tool[k].centerY() - (text.descent() + text.ascent()) / 2, text);
         }
         text.setTextSize(13 * u);
         text.setColor(Color.argb(230, 255, 255, 255));
         String hint = dragG >= 0 && dragG < GROUPS ? GROUP_NAME[dragG] + ": drag to move, a second finger to resize (" + Math.round(gsc[dragG] * 100) + " %)"
-                : dragG == GROUPS ? "picture: drag into the black bars" : "Drag a control or the picture; pinch a control to resize it";
+                : dragG == GROUPS + 1 && sel >= 0 ? (sel >= ndef ? "combo " : "") + label[sel] + ": drag to move, a second finger to resize (" + Math.round(csc[sel] * 100) + " %)"
+                : dragG == GROUPS ? "picture: drag into the black bars"
+                : single ? "Tap a control to pick it, drag to move it, pinch to resize it; Hide or Remove takes the picked one away"
+                : "Drag a group or the picture; pinch a group to resize it. Buttons: one control at a time";
         c.drawText(hint, w / 2f, y + bh + 22 * u, text);
     }
 
@@ -587,7 +729,9 @@ final class TouchControls extends View {
         c.drawCircle(cx[i], cy[i], r[i], line);
         float k = r[i] * 0.55f, kx = cx[i] + sx * k, ky = cy[i] - sy * k;
         fill.setColor(held ? Color.argb(alpha(0.6f), 255, 255, 255) : Color.argb(alpha(0.4f), 90, 90, 90));
+        if (held) fill.setShader(rim(i, 0.55f, alpha(0.8f)));
         c.drawCircle(kx, ky, r[i] * 0.45f, fill);
+        fill.setShader(null);
         c.drawCircle(kx, ky, r[i] * 0.45f, line);
     }
 
@@ -608,7 +752,7 @@ final class TouchControls extends View {
                 if (j == 0) path.moveTo(x + px, y + py); else path.lineTo(x + px, y + py);
             }
             path.close();
-            fill.setColor(held ? Color.argb(alpha(0.9f), 255, 255, 255) : Color.argb(alpha(0.35f), 255, 255, 255));
+            fill.setColor(held ? dev.peanuts.ingame.Look.alpha(dev.peanuts.ingame.Look.mix(0xFFFFFFFF, dev.peanuts.ingame.Look.YELLOW, 0.6f), alpha(0.95f)) : Color.argb(alpha(0.35f), 255, 255, 255));
             c.drawPath(path, fill);
         }
     }

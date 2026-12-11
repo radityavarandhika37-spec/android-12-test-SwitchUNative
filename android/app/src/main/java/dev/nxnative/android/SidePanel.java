@@ -104,7 +104,13 @@ final class SidePanel extends FrameLayout {
     Rows rows() { return rows; }   // PEANUTS: the bottom screen's menu builds the same rows (InGamePanel)
     void toggle() { if (open) close(); else open(); }
     /** Opened or closed by a controller (GameActivity: Home, or − and + held): opened, the focus on its first row, out of touch mode */
-    void padToggle() { if (open) close(); else { open(); post(this::ensureFocus); } }
+    void padToggle() { if (open) close(); else { beside = false; open(); post(this::ensureFocus); } }
+
+    /** SWITCHU: open beside the game menu (both menus at once, the default two-menu layout): shown, the controller's focus left where it is */
+    boolean beside;
+    void openBeside() { if (open) return; beside = true; open(); }
+    /** SWITCHU: the controller into this menu (the game menu's Quick menu entry while both are shown) */
+    void padFocus() { beside = false; if (!open) { open(); } post(this::ensureFocus); }
 
     void open() {
         if (open) return;
@@ -117,7 +123,8 @@ final class SidePanel extends FrameLayout {
         look();
         setVisibility(VISIBLE);
         InGamePanel.slideIn(this, sheet);   // PEANUTS: in from the right, decelerating, the scrim fading in (dev.peanuts.ingame.Look's motion)
-        post(() -> { if (open && !isInTouchMode()) focusFirst(); });
+        boolean takeFocus = !beside;   // SWITCHU: opened beside the game menu, the controller stays on the game menu (InGamePanel.openGame)
+        post(() -> { if (open && takeFocus && !isInTouchMode()) focusFirst(); });
         removeCallbacks(tick);
         refresh();
     }
@@ -237,11 +244,7 @@ final class SidePanel extends FrameLayout {
         if (lit != null) { lit.setForeground(null); lit = null; }
         if (now == null || !inside(now) || isInTouchMode()) return;
         float dp = getResources().getDisplayMetrics().density;
-        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
-        d.setColor(0x26FFD54F);
-        d.setStroke(Math.round(2.5f * dp), FOCUS);
-        d.setCornerRadius(6 * dp);
-        now.setForeground(d);
+        now.setForeground(dev.peanuts.ingame.Look.ring(getContext(), 6, 2.5f, 0x2E));   // SWITCHU: the accent's gradient ring
         lit = now;
     }
 
@@ -280,8 +283,8 @@ final class SidePanel extends FrameLayout {
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);   // one size for every tab, set once the bar is laid out (tabTextSize)
             t.setPadding(pad, 0, pad, 0);
             t.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            t.setTextColor(on ? 0xFF000000 : 0xFFE8EAED);
-            t.setBackgroundColor(on ? FOCUS : 0);
+            t.setTextColor(on ? dev.peanuts.ingame.Look.ON_YELLOW : 0xFFE8EAED);
+            t.setBackground(on ? dev.peanuts.ingame.Look.gradient(0) : null);
             t.setSelected(on);
             t.setFocusable(true);
             t.setOnClickListener(v -> showTab(k));
@@ -481,6 +484,39 @@ final class SidePanel extends FrameLayout {
             hold.setOnCheckedChangeListener((b, on) -> { Prefs.hold60(act, game(), on); Native.hold60Set(on); });
             box.addView(hold);
         }
+        if (act instanceof GameActivity) {   // SWITCHU: Smooth frame pacing (SmoothPacing), live in the host
+            android.widget.CheckBox smooth = new android.widget.CheckBox(act);
+            smooth.setText("Smooth frame pacing: a steady rate the screen shows evenly");
+            smooth.setChecked(SmoothPacing.on(act));
+            smooth.setOnCheckedChangeListener((b, on) -> { SmoothPacing.on(act, on); SmoothPacing.live(on); });
+            box.addView(smooth);
+            note("When the game cannot keep the cap, it is held at 60, 40 or 30 fps instead of an uneven rate in between; it tries the higher rate again now and then.");
+        }
+        // SWITCHU begin: fast forward (FastForward): on / off, the speed, and the lighter settings while it lasts
+        if (act instanceof GameActivity) {
+            head("Fast forward");
+            android.widget.CheckBox ffOn = new android.widget.CheckBox(act);
+            ffOn.setText("Fast forward");
+            ffOn.setChecked(FastForward.on());
+            ffOn.setOnCheckedChangeListener((b, on) -> { if (!FastForward.set(act, on)) b.setChecked(FastForward.on()); });
+            box.addView(ffOn);
+            RadioGroup ffSpeed = new RadioGroup(act);
+            ffSpeed.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < FastForward.SPEEDS.length; i++) {
+                RadioButton b = new RadioButton(act); b.setId(4000 + i); b.setText(FastForward.label(FastForward.SPEEDS[i]));
+                if (FastForward.SPEEDS[i] == FastForward.speed(act)) b.setChecked(true);
+                ffSpeed.addView(b);
+            }
+            ffSpeed.setOnCheckedChangeListener((g, id) -> { FastForward.speed(act, FastForward.SPEEDS[id - 4000]); FastForward.speedChanged(act); });
+            box.addView(ffSpeed);
+            android.widget.CheckBox ffLight = new android.widget.CheckBox(act);
+            ffLight.setText("Lighter while fast: Handheld mode and 30 fps");
+            ffLight.setChecked(FastForward.light(act));
+            ffLight.setOnCheckedChangeListener((b, on) -> FastForward.light(act, on));
+            box.addView(ffLight);
+            note("The game runs faster than real time, its sound muted; the screen shows about 30 of its frames a second. Lighter while fast takes effect the next time it turns on.");
+        }
+        // SWITCHU end
         fpsNow = note("");
         boolean simple = Prefs.simpleRes(act, game());   // a game with Resolution presets, tester rows off: no Upscaler or Dynamic resolution here (Settings › Help › Tester settings)
         if (!simple && (Prefs.dlssGame(game()) || GameUpscaler.shown(act, game()))) {   // right under the frame rate cap: the Upscaler (the game's own upscaler and the window's scaling to the screen), for games whose network it replaces; for a game on the DLSS stand-in (no network to replace), the stand-in's modes with Motion clarity / sharpness
