@@ -34,6 +34,13 @@ recommend	any	pso_async=off
 option	DM_NVN_CMD_OVERFLOW_HOST	G-buffer fix	Keeps the scene data the lighting pass reads from being lost after the first frames, so surfaces render correctly. Restart the game to apply.	restart
 # measured on an AYN Odin 3 (Turnip), 2026-12-08: README.md "What it needed"
 recommend	any	option.DM_NVN_CMD_OVERFLOW_HOST=on
+# The terrain and foliage streams have an 18-byte stride (an RGB16 position, then RGBA16F at offset 6): bound as laid out, the foliage flickered on the
+# Odin 3's Adreno 830; copied with each attribute at a 4-byte aligned offset it does not (vka_draw.c RP). Off for other games: it costs CPU time every draw
+option	DM_VK_VB_REPACK	Foliage fix	Repacks the terrain and foliage vertex data so the foliage does not flicker. Restart the game to apply.	restart
+recommend	any	option.DM_VK_VB_REPACK=on
+# A texture copy that names no row stride took the one of the command buffer before it, and the texture came out magenta (found by ridhanwara, #18). Off for other games
+option	DM_VK_COPY_STRIDE_RESET	Magenta texture fix	Starts each batch of texture copies with clean row settings, so textures do not turn magenta. Restart the game to apply.	restart
+recommend	any	option.DM_VK_COPY_STRIDE_RESET=on
 # ---- Memory ----
 # main sets a heap of at most the pool − 64 MB: a 3328 MB heap region
 mem_reserve	0x100000000

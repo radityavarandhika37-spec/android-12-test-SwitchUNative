@@ -684,6 +684,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         Profile prof = Profile.of(id);
         ScreenMode.env(this, id, env);   // PEANUTS: Console mode (DM_OPMODE) for a game whose Resolution does not set it
         ResScale.env(this, id, env);   // PEANUTS: Resolution scale (DM_RES_SCALE) when it is not 1x
+        FastForward.env(this, id, env);   // SWITCHU: the lower resolution while fast forward lasts (DM_FF_RES)
         dev.peanuts.Companion.env(this, id, env);   // PEANUTS: companions off (PN_COMPANION=off) when the title's Second screen is Off
         dev.peanuts.amiibo.AmiiboSwitch.env(this, id, env);   // PEANUTS: amiibo (PN_AMIIBO=1) only for a game the player turned it on for (#582); any other keeps hle_sdk16.c's nfc and nfp
         dev.peanuts.shaders.HostWatch.env(this, id, env);   // PEANUTS: Smoother next start: the Peanuts tab's backend (ShaderWatch) in the game's process

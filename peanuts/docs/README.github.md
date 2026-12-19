@@ -32,7 +32,7 @@ too.
 
 <!-- PEANUTS begin: the Supported games table, written by peanuts/scripts/games_catalog.py from peanuts/games.tsv, peanuts/release-titles.txt and the profiles. Edit peanuts/games.tsv, not this table -->
 
-Peanuts Native 0.1.10 includes 171 games. The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
+Peanuts Native 0.1.10 includes 172 games. The Companion column shows whether a game appears in the Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. Updates are shown as version numbers or numeric update IDs.
 
 | Game | Title ID | Game update | Companion | Brought by |
 |---|---|---|---|---|
@@ -124,6 +124,7 @@ Peanuts Native 0.1.10 includes 171 games. The Companion column shows whether a g
 | Minecraft Dungeons II | `0100A7C01B792000` | 1.1.3.0 | No | <a href="https://github.com/intermission88"><img src="https://img.shields.io/badge/intermission88-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="intermission88"></a> |
 | Monster Sanctuary | `0100A0F00DA68000` | 2.1.0 | Yes |  |
 | MotoGP 25 | `01006C7021024000` | 1.0.4 | No | <a href="https://github.com/ridhanwara"><img src="https://img.shields.io/badge/ridhanwara-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="ridhanwara"></a> |
+| My Little Puppy | `01005EB0269DE000` | v0 | No |  |
 | My Time at Sandrock | `0100B63016916000` | 1.4.2.0 | Yes |  |
 | NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS | `01005A20190A6000` | 1.70 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |
 | NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS (US release) | `0100D2D0190A4000` | 1.70 | No | <a href="https://github.com/tapionallanaire"><img src="https://img.shields.io/badge/tapionallanaire-181717?style=flat-square&logo=github&logoColor=white" style="vertical-align: middle;" alt="tapionallanaire"></a> |

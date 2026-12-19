@@ -28,6 +28,14 @@ mirror of [GBAtemp's cheat collection](https://gbatemp.net/download/cheat-codes-
 SwitchUNative supports. All credit goes to the authors of the cheat codes, named in each file. The database publishes no licence; its codes
 are not stored in this repository.
 
+For Tears of the Kingdom 1.4.3, which that database lacks, the build also fetches the codes of
+[Arch9SK7/MyNXCheats](https://github.com/Arch9SK7/MyNXCheats) (one file at a fixed commit, its resolution codes left out). The credit goes to the
+authors named in the file; it publishes no licence either and is not stored here. The files in `switchu/cheats/` are SwitchUNative's own.
+
+## LZ4 (save states)
+
+`dm/third_party/lz4/` is [LZ4](https://github.com/lz4/lz4) 1.9.4 by Yann Collet, under the BSD 2-Clause licence in that folder. It packs save states.
+
 ## Unispace (the MangoHUD-style overlay's font)
 
 `android/app/src/main/assets/fonts/unispace_rg.otf` and `unispace_bd.otf` are Unispace Regular and Bold by Ray Larabie

@@ -46,6 +46,16 @@ int main(void) {
     avg = run(legacy_next, &next, &t, p45, 8 * MS, 300);
     printf("30 -> 45 before the change: %.2f ms a frame\n", avg / 1e6);
     assert(avg < 0.5 * p45);
+    // SWITCHU: fast forward's speed (ff_govern): 60 frames in a second, 16x asked for, at most 100 ms of game time a frame (6x)
+    const uint64_t S = 1000 * MS;
+    int v = 100, steps = 0; while (steps < 10 && ff_govern(v, 1600, 60, S, 100) != v) { v = ff_govern(v, 1600, 60, S, 100); steps++; }
+    assert(v == 600 && steps > 1);                              // up by half at a time, to what the frames carry
+    assert(ff_govern(100, 1600, 60, S, 100) == 150);
+    assert(ff_govern(600, 1600, 30, S, 100) == 300);            // half the frames: down at once
+    assert(ff_govern(600, 1600, 59, S, 100) == 600);            // under 5 %: left alone
+    assert(ff_govern(200, 300, 60, S, 100) == 300);             // never over what was asked for
+    assert(ff_govern(600, 1600, 1, S, 100) == 110);             // the slowest fast forward
+    assert(ff_govern(150, 1600, 0, 0, 100) == 110);             // no frames measured
     puts("t_fps_pace: ok");
     return 0;
 }

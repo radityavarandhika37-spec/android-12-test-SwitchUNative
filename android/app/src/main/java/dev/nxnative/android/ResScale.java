@@ -52,6 +52,9 @@ final class ResScale {
         else Prefs.of(c).edit().putInt(Prefs.gameKey(KEY, id), quarters).commit();
     }
 
+    /** SWITCHU: whether the game is drawn at 1x and the scale suits it (FastForward.env: a lower one while fast forward lasts) */
+    static boolean plain(Context c, String id) { return !hidden(id) && quarters(c, id) == ONE; }
+
     /** The host's line: none at 1x, nor for a game without the row */
     static void env(Context c, String id, List<String> env) {
         if (hidden(id)) return;

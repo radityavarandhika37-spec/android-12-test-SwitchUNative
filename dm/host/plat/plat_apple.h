@@ -98,6 +98,9 @@ static inline size_t plat_malloc_good_size(size_t n) { return malloc_good_size(n
 static inline plat_ptrmap_t *plat_ptrmap_create(void) { return (plat_ptrmap_t *)CFDictionaryCreateMutable(NULL, 0, NULL, NULL); }
 static inline void *plat_ptrmap_get(plat_ptrmap_t *m, const void *k) { return (void *)CFDictionaryGetValue((CFMutableDictionaryRef)m, k); }
 static inline void plat_ptrmap_set(plat_ptrmap_t *m, const void *k, void *v) { CFDictionarySetValue((CFMutableDictionaryRef)m, k, v); }
+static inline size_t plat_ptrmap_list(plat_ptrmap_t *m, const void **k, void **v, size_t max) {   // SWITCHU
+    size_t n = (size_t)CFDictionaryGetCount((CFDictionaryRef)m); if (k && n <= max) CFDictionaryGetKeysAndValues((CFDictionaryRef)m, k, (const void **)v); return n;
+}
 static inline void plat_ptrmap_remove(plat_ptrmap_t *m, const void *k) { CFDictionaryRemoveValue((CFMutableDictionaryRef)m, k); }
 
 // Thread slots: pthread keys (loader.c), read by the rewritten code at tpidrro_el0 (the pthread TSD array) + 8 × key
@@ -132,6 +135,9 @@ static inline int plat_thread_get_regs(plat_thread_t t, plat_regs_t *r) {
     return 0;
 }
 static inline void plat_thread_resume(plat_thread_t t) { thread_resume((thread_act_t)t); }
+static inline void *plat_map_at(uint64_t at, size_t n, int prot) { (void)at; (void)n; (void)prot; return NULL; }   // SWITCHU
+static inline void plat_main_stack_run(void (*fn)(void)) { fn(); }   // SWITCHU
+static inline int plat_main_stack(uint64_t *top, uint64_t *size) { (void)top; (void)size; return 0; }   // SWITCHU
 static inline void plat_thread_stack(uint64_t *top, uint64_t *size) { *top = (uint64_t)pthread_get_stackaddr_np(pthread_self()); *size = pthread_get_stacksize_np(pthread_self()); }
 static inline int plat_thread_run_state(plat_thread_t t) {
     thread_basic_info_data_t bi; mach_msg_type_number_t c = THREAD_BASIC_INFO_COUNT;

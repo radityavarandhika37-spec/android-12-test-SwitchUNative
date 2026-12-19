@@ -2,6 +2,7 @@
 // oe::Initialize is in hle_sdkinit.c, not here.
 // Environment switches: DM_OPMODE=0 handheld / 1 console (default: the profile's op_mode, console unless set; console corresponds to the console-mode render profile); DM_LANG=language code (default en-US; a BCP-47 style tag such as fr-FR is mapped to the console's code, dm_lang_code; the iOS app sets it from the IPA's DMLanguage, main.m).
 #include "hle.h"
+#include "hle_savestate.h"   // SWITCHU
 #include <ctype.h>
 
 // The operation mode is runtime state (the front end can change it: iOS overheat downgrade switches to handheld): the single source is here, taken once from DM_OPMODE at startup, the environment variable is not read again afterwards
@@ -245,6 +246,25 @@ static void oe_state_set(int m, int scale, int64_t size) {
     }
     if ((scale_changed || size_changed) && g_ntf_gfxscale) mq_push(MSG_GFXSCALE);
 }
+// SWITCHU: a save state carries the notification queue, its event and what the game set; the console's mode and graphics scale stay as they are now, and a game whose state
+// was made with others is told, as when the player changes them
+DM_SS_KEEP(g_mq) DM_SS_KEEP(g_mqh) DM_SS_KEEP(g_mqn) DM_SS_KEEP(g_mq_ev) DM_SS_KEEP(g_mq_ev_on) DM_SS_KEEP(g_ntf_opmode) DM_SS_KEEP(g_ntf_perfmode) DM_SS_KEEP(g_ntf_gfxscale)
+DM_SS_KEEP(g_focus_mode) DM_SS_KEEP(g_inactivity_mode) DM_SS_KEEP(g_defres_ev) DM_SS_KEEP(g_defres_n)
+static int g_ss_mode[2] = {-1, -1}; DM_SS_KEEP(g_ss_mode)   // the mode and scale the game saw last
+static void oe_ss_loaded(int foreign) {
+    (void)foreign; int om = g_ss_mode[0], os = g_ss_mode[1], nm = opmode(), ns = gfx_scale_of(gfx_setting(), nm); if (om < 0) return;
+    if (nm != om) {
+        LOG("oe: the state was made in operation mode %d, now %d: the game is told", om, nm);
+        if (g_ntf_opmode) mq_push(MSG_OPMODE);
+        if (g_ntf_perfmode && !DM_GAME_PERF_BOOST) mq_push(MSG_PERFMODE);
+        int n = atomic_load(&g_defres_n); for (int i = 0; i < n; i++) hle_signal_system_event(g_defres_ev[i]);
+        dm_hid_opmode_changed();
+    }
+    if (ns != os && g_ntf_gfxscale) mq_push(MSG_GFXSCALE);
+}
+DM_SS_AFTER(oe_ss_loaded)
+static void oe_ss_before(void) { g_ss_mode[0] = opmode(); g_ss_mode[1] = gfx_scale_of(gfx_setting(), opmode()); }
+DM_SS_BEFORE(oe_ss_before)
 // The launcher's in-game panel (Game resolution while the game runs, Native.graphicsSet): the graphics scale, operation mode and graphics size of the choice's graphics_scale row
 // (Profile.resolutionLive), set together with one round of notifications. scale -1 follows the mode and m -1 is the profile's op_mode: both -1 is what a start without the lines
 // gives (Original without a row); a size of 0x0 is the game's own. nxhost_graphics_mode_set keeps the size (a launcher built before the size)

@@ -58,3 +58,5 @@ static inline int vke_free(vke_list *l, uint32_t a, uint32_t n) {
     l->used -= n;
     return 0;
 }
+// The units of the largest free extent
+static inline uint32_t vke_largest(const vke_list *l) { uint32_t m = 0; for (uint32_t i = 0; i < l->nf; i++) if (l->f[i].n > m) m = l->f[i].n; return m; }

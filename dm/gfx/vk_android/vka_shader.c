@@ -436,6 +436,11 @@ static void prep_words(const dmsh_vk_entry *e, uint64_t key, uint32_t **w, size_
         uint32_t *precise = vka_spv_precise_depth(*w, *nb / sizeof **w, &count);
         if (precise) { free(*w); *w = precise; *nb = count * sizeof **w; }
     }
+    if (e->stage == DMSH_VK_STAGE_FS && vka_rs_even(key)) {   // SWITCHU: DM_RES_SCALE_ONLY "+<key>"
+        size_t on = 0; int sites = 0; char er[160]; uint32_t *o = vka_spv_gather_even(*w, *nb / 4, 0.1f, &on, &sites, er, sizeof er);
+        if (o) { free(*w); *w = o; *nb = on * 4; VLOG("pixel shader %016llx: %d gather%s made even for its scaled target (DM_RES_SCALE_ONLY)", (unsigned long long)key, sites, sites == 1 ? "" : "s"); }
+        else VRED("pixel shader %016llx: not made even for its scaled target: %s (DM_RES_SCALE_ONLY)", (unsigned long long)key, er[0] ? er : "no gather of a plain 2D texture");
+    }
     if (e->flags & DMSH_VK_F_SUBGROUP) single_lane(key, e->stage, w, nb);
     if (e->flags & DMSH_VK_F_SUBGROUP) quad_shfl(key, e->stage, w, nb);   // PEANUTS: quad shuffles keep their helper lanes
     gs_fill(key, e->stage, w, nb);
@@ -849,13 +854,10 @@ int vka_shader_fout_retyped(vka_shader *s, uint32_t umask, uint32_t smask) {
 // PEANUTS begin: resolution scale (DM_RES_SCALE, vka_tex.c vka_resscale.inc): what a shader made while it is on does with the translator's scale code: rs_fetch
 // (it reads render_scale[1 + i]: vka_draw.c rs_fetch_fix brings its 2D textures to one scale), and the counts of the `res scale:` statistics line. A shader that
 // fetches or sizes an image by pixel through no helper at all (texture arrays, pool reads, other shapes) reads a scaled image at the wrong texels: the first 16 are named
-static void rs_scan(vka_shader *s, const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m) {
-    size_t nb = 0; char err[96]; uint32_t *w = vka_shlib_spirv(L, m, &nb, err, sizeof err);
-    if (!w) return;
+static void rs_scan(vka_shader *s, const dmsh_vk_entry *e, const uint32_t *w, size_t nb) {   // SWITCHU: the module's words from its caller, which has them for the uniform buffers too
     uint32_t bind = UINT32_MAX;
     for (uint32_t k = 0; k < e->bind_count; k++) if (s->b[k].kind == DMSH_VK_KIND_SUPPORT && s->b[k].set == DMSH_VK_SET_DRAW) bind = s->b[k].binding;
     unsigned fl = vkrs_spv_scan(w, nb / 4, bind, &s->rs_fb);
-    free(w);
     s->rs_fetch = (fl & VKRS_SPV_TEX) != 0;
     atomic_fetch_add(&vka_rs_sh[0], 1);
     if (fl & VKRS_SPV_TEX) atomic_fetch_add(&vka_rs_sh[1], 1);
@@ -884,12 +886,13 @@ vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key) {
         memset(s->fcomp, 0xf, sizeof s->fcomp);
         if (m && V.memu && (e->stage == DMSH_VK_STAGE_TS || e->stage == DMSH_VK_STAGE_MS)) {}   // drawn through compute: its converted modules are made at its first draw (vka_memu.c)
         else if (m) s->mods[DMSH_VK_MOD_BASE] = spv_module(L, e, m, key, &why, err, sizeof err, e->stage == DMSH_VK_STAGE_FS && VKA_ENV("DM_VK_FOUT_COMPS", 1) ? s->fcomp : NULL, DMSH_VK_MOD_BASE); // PEANUTS (PR #164)
-        if (m && !why && vka_rs_on() && s->mods[DMSH_VK_MOD_BASE]) rs_scan(s, L, e, m);   // PEANUTS: DM_RES_SCALE: its use of the translator's scale code (above)
         // SWITCHU(upstream-candidate): the bytes of each uniform buffer it reads (vka_ubuse.h), for the shadows of uniform buffers under deferred inline updates
         // (vka_draw.c ubo_desc); DM_VK_UB_USED=0 keeps whole-range shadows
-        if (m && !why && s->mods[DMSH_VK_MOD_BASE] && VKA_ENV("DM_VK_UB_USED", 1)) {
+        // and, with a resolution scale in this run, its use of the translator's scale code (rs_scan)
+        int rsa = vka_rs_armed(), ubu = VKA_ENV("DM_VK_UB_USED", 1);
+        if (m && !why && s->mods[DMSH_VK_MOD_BASE] && (rsa || ubu)) {
             size_t nb = 0; char e4[96]; uint32_t *w = vka_shlib_spirv(L, m, &nb, e4, sizeof e4);
-            if (w) { vkub_spv_scan(w, nb / 4, &s->ubu); free(w); }
+            if (w) { if (rsa) rs_scan(s, e, w, nb); if (ubu) vkub_spv_scan(w, nb / 4, &s->ubu); free(w); }
         }
         // PEANUTS: the formats its shader images declare (vka_imgdecl.h), when it has any. Not on Qualcomm's driver (512.676, Adreno 740): an R32_UINT / R32G32_UINT view
         // puts that format in the image's format list, the driver then makes the image without UBWC, and Kirby Star Allies' G-buffer, drawn uncompressed, came out in five

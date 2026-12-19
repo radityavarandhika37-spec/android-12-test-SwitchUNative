@@ -2,6 +2,7 @@
 // Host: real audio output = CoreAudio AudioUnit (Mac DefaultOutput / iOS RemoteIO); silent sink = consumes buffers in real time (no sound, pacing matches the real device).
 //       iOS defaults to real audio output (the product must have sound), tests that want silence set DM_AUDIO=0 explicitly; Mac defaults to the silent sink (replay / gate checks are silent), DM_AUDIO=1 for real audio output.
 // The contents of AudioOut / AudioOutBuffer / AudioOutParameter are read and written only through the interfaces below; the host defines its own internal layout and only writes the front part of the structs (AudioOut: the SDK's own fields, au_info).
+#include "hle_savestate.h"   // SWITCHU: dm_ss_bind
 #include "hle.h"
 #if PLAT_APPLE
 #include <AudioToolbox/AudioToolbox.h>
@@ -47,7 +48,10 @@ typedef struct {
     _Atomic uint64_t cb_n;             // device callbacks of this output (the watchdog's evidence that the device still plays it)
     uint64_t wd_n, wd_t;               // watchdog: callback count last seen and when it last moved (under g_aos_lock)
     int stalled, retry_ms; uint64_t retry_at;   // the device stopped calling back (or would not start): the silent sink stands in and the watchdog retries the AudioUnit at retry_at, backing off
+    int held;                          // SWITCHU: BK_NULL with the device's stream still running, silent (au_hold); under g_aos_lock
+    int nlost; uint64_t went;          // SWITCHU: streams lost within 10 s of their start, in a row, and when the last one started
     int host_out;                      // PEANUTS: the in-process audio renderer's output (dm_pcmout_open): no feeder ring by default (aa_open)
+    void *g; int stream;               // SWITCHU: the game's object; it is an OutputStream's, whose blocks are the host's (states: dm_ss_aouts_*)
 } aout;
 
 // Registry of open outputs: suspended / resumed all at once by the front-end lifecycle (going to background).
@@ -77,12 +81,22 @@ static void notify_release(aout *a) {
 }
 
 void dm_host_helper_qos(plat_qos_t q);   // hle_thread.c: under DM_QOS_MAP a helper thread sets its own class instead of inheriting its creator's
+// SWITCHU: a state is saved or loaded (hle_savestate.c): the game's outputs play silence, take nothing from their queues and signal nothing. g_ss_in: who is still at it
+static _Atomic int g_ss_hold, g_ss_in;
+void dm_ss_aouts_hold(int on) {
+    atomic_store(&g_ss_hold, on); if (!on) return;
+    for (int i = 0; i < 400 && atomic_load(&g_ss_in); i++) usleep(250);
+}
+static int ss_enter(void) { atomic_fetch_add(&g_ss_in, 1); if (!atomic_load(&g_ss_hold)) return 1; atomic_fetch_sub(&g_ss_in, 1); return 0; }
+static void ss_leave(void) { atomic_fetch_sub(&g_ss_in, 1); }
 static void *event_notify(void *p) {
     aout *a = p; dm_host_helper_qos(PLAT_QOS_USER_INTERACTIVE);   // the game's audio thread waits on the release event it signals
     for (;;) {
         plat_sem_wait_ns(a->notify_sem, -1);
+        while (!ss_enter()) { if (!atomic_load_explicit(&a->notify_run, memory_order_acquire)) return NULL; usleep(1000); }   // SWITCHU
         if (atomic_exchange_explicit(&a->notify_pending, 0, memory_order_acq_rel) && a->event)
             hle_signal_system_event(a->event);
+        ss_leave();
         // Acquire a producer that saw the old armed=1, so the pending recheck
         // cannot miss its release. Otherwise the producer or our re-arm posts.
         // A release-only store permits pending=1/armed=0 with both sides asleep.
@@ -96,7 +110,13 @@ static void *event_notify(void *p) {
 }
 
 // Take n bytes from the pending queue and hand them to the output side; once a whole block has played, move it to released and notify the ordinary thread.
-static uint64_t pull_x(aout *a, uint8_t *dst, uint64_t n, int pad) {   // PEANUTS: pad 0 (the feeder thread, aa_feeder) takes what is queued, counts and pads nothing, and returns the bytes it took; pad 1 is the callback's
+static uint64_t pull_y(aout *a, uint8_t *dst, uint64_t n, int pad);
+static uint64_t pull_x(aout *a, uint8_t *dst, uint64_t n, int pad) {   // SWITCHU
+    if (a->host_out) return pull_y(a, dst, n, pad);
+    if (!ss_enter()) { if (!pad) return 0; memset(dst, 0, n); return n; }
+    uint64_t r = pull_y(a, dst, n, pad); ss_leave(); return r;
+}
+static uint64_t pull_y(aout *a, uint8_t *dst, uint64_t n, int pad) {   // PEANUTS: pad 0 (the feeder thread, aa_feeder) takes what is queued, counts and pads nothing, and returns the bytes it took; pad 1 is the callback's
     int released = 0;
     int16_t *s16 = (int16_t *)dst; const uint64_t n0 = n;
     uint32_t qh = atomic_load_explicit(&a->q_head, memory_order_relaxed);
@@ -271,7 +291,8 @@ static void au_teardown(au_t au) { AudioUnitUninitialize(au); AudioComponentInst
 // as it was, and DM_AUDIO_FEED=0 / 1 turns the ring off / on for any stream
 enum { FEED_RING = 8192, FEED_MIN_BURST = 480, FEED_CHUNK = 240, FEED_MAXCH = 8 };
 struct aa_out { AAudioStream *s; aout *a; int rate, ch; nx_rs rs; int16_t *scratch; uint32_t scratch_frames; _Atomic int lost;
-                int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon; };   // the ring, in frames of 48 kHz at the device's channels
+                int16_t *ring; uint32_t target; _Atomic uint32_t rh, rt; pthread_t ft; _Atomic int frun; int fon;
+                _Atomic int quiet, quiet_ack; int plain; };   // SWITCHU: see au_hold; plain: the low-latency path kept losing the stream, so this output opens without it   // the ring, in frames of 48 kHz at the device's channels
 static void *aa_feeder(void *p) {
     struct aa_out *o = p; aout *a = o->a; int16_t tmp[FEED_CHUNK * FEED_MAXCH];
     dm_host_helper_qos(PLAT_QOS_USER_INTERACTIVE);
@@ -297,7 +318,7 @@ static void aa_feed_start(struct aa_out *o) {
     for (int i = 0; i < 30 && atomic_load(&o->rt) < o->target; i++) usleep(1000);   // the ring is full, or the game has nothing queued, when the stream starts
 }
 static void aa_feed_stop(struct aa_out *o) {
-    if (!o->fon) return;
+    if (!o->fon) return;   // (the ring keeps what it holds; aa_feed_start empties it)
     atomic_store(&o->frun, 0); pthread_join(o->ft, NULL); o->fon = 0;
 }
 // What the callback plays: frames of the ring, then silence, counted as an underrun as pull() counts one
@@ -316,6 +337,11 @@ static void aa_take(struct aa_out *o, uint8_t *dst, uint64_t frames) {
 static aaudio_data_callback_result_t aa_render(AAudioStream *s, void *ctx, void *data, int32_t frames) {
     (void)s; struct aa_out *o = ctx; aout *a = o->a;
     atomic_fetch_add_explicit(&g_render_calls, 1, memory_order_relaxed); atomic_fetch_add_explicit(&a->cb_n, 1, memory_order_relaxed);
+    if (atomic_load_explicit(&o->quiet, memory_order_acquire)) {   // SWITCHU: held (au_hold): silence, and the queue is the silent sink's from here on
+        memset(data, 0, (size_t)frames * 2 * o->ch);
+        atomic_store_explicit(&o->quiet_ack, 1, memory_order_release);
+        return AAUDIO_CALLBACK_RESULT_CONTINUE;
+    }
     {   // the watchdog's snapshot, as au_render keeps it
         uint32_t qd = atomic_load(&a->q_tail) - atomic_load(&a->q_head), fr = (uint32_t)frames;
         if (!a->st_calls || fr < a->st_fmin) a->st_fmin = fr; if (fr > a->st_fmax) a->st_fmax = fr; a->st_qsum += qd;
@@ -356,7 +382,7 @@ static aaudio_result_t aa_try(struct aa_out *o, int rate) {
     AAudioStreamBuilder *b = NULL; aaudio_result_t r = AAudio_createStreamBuilder(&b);
     if (r != AAUDIO_OK) return r;
     AAudioStreamBuilder_setDirection(b, AAUDIO_DIRECTION_OUTPUT);
-    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    AAudioStreamBuilder_setPerformanceMode(b, o->plain ? AAUDIO_PERFORMANCE_MODE_NONE : AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);   // SWITCHU: plain (see au_go)
     AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_SHARED);   // several outputs at once (a game's middleware and the audio renderer)
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
     AAudioStreamBuilder_setChannelCount(b, o->ch);
@@ -405,6 +431,7 @@ static au_status_t au_create(aout *a) {
 }
 static au_status_t au_start(au_t o) {
     if (!o) return -1;
+    atomic_store(&o->quiet, 0);   // SWITCHU
     if (atomic_load(&o->lost) || !o->s || AAudioStream_getState(o->s) == AAUDIO_STREAM_STATE_DISCONNECTED) { aaudio_result_t r = aa_open(o); if (r != AAUDIO_OK) return r; }
     aa_feed_start(o);   // PEANUTS
     aaudio_result_t r = AAudioStream_requestStart(o->s);
@@ -422,6 +449,26 @@ static void au_stop(au_t o) {
     aa_feed_stop(o);   // PEANUTS: after the last callback
 }
 static void au_dispose(au_t o) { if (o) { aa_close(o); free(o); } }
+// SWITCHU: fast forward keeps the device's stream running and plays silence into it while the silent sink consumes the queue, instead of stopping it. A stream that stood stopped through a
+// long fast forward was disconnected when it was started again (-899), and on the Odin 3 each stream opened after that one was lost again 2 s later, for the rest of the session: Tears of
+// the Kingdom, 1,015 streams in one evening and no sound. 1: the callback has seen it and takes nothing from the queue any more; 0: no callback came, the stream is left as it was
+static int au_hold(au_t o) {
+    if (!o || !o->s || atomic_load(&o->lost)) return 0;
+    atomic_store(&o->quiet_ack, 0);
+    atomic_store_explicit(&o->quiet, 1, memory_order_release);
+    for (int i = 0; i < 80 && !atomic_load_explicit(&o->quiet_ack, memory_order_acquire); i++) usleep(1000);
+    if (!atomic_load_explicit(&o->quiet_ack, memory_order_acquire)) { atomic_store(&o->quiet, 0); return 0; }
+    aa_feed_stop(o);   // the other taker of the queue
+    return 1;
+}
+// Back to the game's sound (the silent sink has been joined). 0: the stream was lost meanwhile, au_go opens another
+static int au_unhold(au_t o) {
+    int ok = o && o->s && !atomic_load(&o->lost);
+    if (ok) aa_feed_start(o);
+    if (o) atomic_store_explicit(&o->quiet, 0, memory_order_release);
+    return ok;
+}
+static void au_plain(au_t o, int on) { if (o) o->plain = on; }
 static void au_teardown(au_t o) { au_dispose(o); }
 #endif
 // OpenAudioOut runs on the game's thread, and creating the AudioUnit takes about 24 KB of stack (measured on the Mac: component lookup, instance, Initialize), more than some game threads have
@@ -452,6 +499,9 @@ static void *null_sink(void *p) {
 static void null_start(aout *a) { atomic_store_explicit(&a->null_run, 1, memory_order_release); pthread_create(&a->null_th, NULL, null_sink, a); a->backend = BK_NULL; }
 static void null_stop(aout *a) { atomic_store_explicit(&a->null_run, 0, memory_order_release); pthread_join(a->null_th, NULL); a->backend = BK_NONE; }
 static void backend_stop(aout *a) {
+#if PLAT_ANDROID
+    if (a->held) { au_stop(a->au); a->held = 0; }   // SWITCHU: its stream runs on beside the silent sink
+#endif
     if (a->backend == BK_AU) { au_stop(a->au); a->backend = BK_NONE; }
     else if (a->backend == BK_NULL) null_stop(a);
 }
@@ -463,7 +513,7 @@ static int real_audio(void) { const char *e = getenv("DM_AUDIO"); return e ? ato
 // Start the AudioUnit of an output whose backend is BK_NONE (callers hold g_aos_lock). When the device refuses (the session is held by a call, or is being reset), the silent sink stands in and the watchdog retries
 static void au_go(aout *a, uint64_t now) {
     au_status_t st = a->au ? au_start(a->au) : -1;
-    a->wd_n = atomic_load_explicit(&a->cb_n, memory_order_relaxed); a->wd_t = now;
+    a->wd_n = atomic_load_explicit(&a->cb_n, memory_order_relaxed); a->wd_t = now; a->went = now;   // SWITCHU: went
     if (!st) { a->backend = BK_AU; a->stalled = 0; return; }
     null_start(a);
     if (!a->stalled) { a->stalled = 1; a->retry_ms = 1000; LOG("[RED] audio #%d: the AudioUnit did not start (status %d): the silent sink stands in, retrying", a->id, (int)st); }
@@ -530,6 +580,11 @@ static void *au_watchdog(void *p) {
                 LOG("[RED] audio #%d: the device has not called back for %.0f ms while playing%s: the silent sink stands in, retrying the AudioUnit",
                     a->id, (t - a->wd_t) / 1e6, lost ? " (stream lost/error)" : "");
                 au_stop(a->au); a->backend = BK_NONE; null_start(a);
+#if PLAT_ANDROID
+                // SWITCHU: the low-latency path can stay broken for the whole session (see au_hold): after two streams in a row that did not last, the output opens an ordinary one
+                a->nlost = t - a->went < 10000000000ull ? a->nlost + 1 : 1;
+                if (a->nlost == 2) { au_plain(a->au, 1); LOG("audio #%d: the low-latency stream keeps getting lost: an ordinary stream from here on", a->id); }
+#endif
                 a->stalled = 1; a->retry_ms = a->retry_ms ? (a->retry_ms < 8000 ? a->retry_ms * 2 : 8000) : 1000; a->retry_at = t + (uint64_t)a->retry_ms * 1000000;
             } else if (n != a->wd_n) {
                 a->retry_ms = 0;
@@ -546,6 +601,7 @@ static void *au_watchdog(void *p) {
     return NULL;
 }
 static void au_watchdog_start(void) { pthread_t t; if (!pthread_create(&t, NULL, au_watchdog, NULL)) pthread_detach(t); }
+static void au_watch(void) { static pthread_once_t wd = PTHREAD_ONCE_INIT; pthread_once(&wd, au_watchdog_start); }
 
 // AudioOutParameter = { int32 sampleRate; uint16 channelCount; uint16 _r; ... }, 0 = system default (48 kHz / 2 channels)
 HLE_FORCE("_ZN2nn5audio27InitializeAudioOutParameterEPNS0_17AudioOutParameterE", "audio output parameter defaults", void, h_au_InitParam, uint8_t *p) { memset(p, 0, 8); }
@@ -558,37 +614,53 @@ HLE_FORCE("_ZN2nn5audio13ListAudioOutsEPNS0_12AudioOutInfoEi", "audio output dev
 // its GetAudioOutSampleRate / ChannelCount / SampleFormat are single loads from there); CloseAudioOut sets the state to stopped and leaves the rest. Code outside the SDK reads these fields too:
 // middleware that checks the first word before it stops and closes its output skipped the close while the host left it zero, freed the PCM buffers and the host's consumer read freed memory (Luigi's Mansion 3, PR #109)
 static void au_info(void *g, int ch, int state) { uint32_t *f = g; f[0] = RATE; f[1] = (uint32_t)ch; f[2] = FMT_PCM16; f[3] = (uint32_t)state; }
-static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *param, void *lr) {
-    static _Atomic int nopen;
-    int ch = *(const uint16_t *)(param + 4); int rate = *(const int32_t *)param;
-    if (!ch) ch = 2;
-    if (rate && rate != RATE) die("AudioOut sample rate %d not supported (48 kHz only)", rate);
-    aout *a = calloc(1, sizeof *a);
+static _Atomic int nopen;
+static aout *au_blank(void *ev, int ch, int id) {   // SWITCHU: apart from au_open_at
+    aout *a = calloc(1, sizeof *a); if (!a) die("AudioOut calloc");
     pthread_mutex_init(&a->m, NULL); a->event = ev; a->ch = ch;
-    a->host_out = !lr && name && !strcmp(name, "AudioRenderer");   // PEANUTS: (aa_open's feeder ring default)
     atomic_init(&a->state, STATE_STOPPED); atomic_init(&a->vol, 0x3f800000u);
     atomic_init(&a->q_head, 0); atomic_init(&a->q_tail, 0);
     atomic_init(&a->rel_head, 0); atomic_init(&a->rel_tail, 0);
     atomic_init(&a->null_run, 0); atomic_init(&a->notify_run, 1);
     atomic_init(&a->notify_pending, 0); atomic_init(&a->notify_armed, 0);
     atomic_init(&a->st_pending, 0);
-    a->notify_sem = plat_sem_create(0); a->id = atomic_fetch_add(&nopen, 1);
+    a->notify_sem = plat_sem_create(0); a->id = id;
     pthread_create(&a->notify_th, NULL, event_notify, a);
+    return a;
+}
+static Result au_open_at(void *g, void *ev, const char *name, const uint8_t *param, void *lr) {
+    int ch = *(const uint16_t *)(param + 4); int rate = *(const int32_t *)param;
+    if (!ch) ch = 2;
+    if (rate && rate != RATE) die("AudioOut sample rate %d not supported (48 kHz only)", rate);
+    aout *a = au_blank(ev, ch, atomic_fetch_add(&nopen, 1));
+    a->host_out = !lr && name && !strcmp(name, "AudioRenderer");   // PEANUTS: (aa_open's feeder ring default)
     if (ev) hle_bind_system_event(ev, 1);   // Buffer release event: bind a kernel event on the guest thread (auto-clear), afterwards signaled by the audio thread
     char sb[64]; int use_au = real_audio();
     LOG("audio #%d OpenAudioOut %s channels %d %s%s (call site %s)", a->id, name ? name : "(default)", ch, use_au ? "real output" : "silent sink", ev ? "" : ", no release event (the game polls)", site(lr, sb, sizeof sb));
     // The helper finishes (and is joined) before lifecycle/watchdog readers can find this output.
     // Keep construction outside g_aos_lock: joining the helper can yield the guest core.
     if (use_au) au_open(a);
-    objmap_put(g, a);
+    objmap_put(g, a); if (name && !strcmp(name, "OutputStream")) a->stream = 1;   // SWITCHU (os_open binds it)
+    a->g = g;   // SWITCHU
     pthread_mutex_lock(&g_aos_lock);
     int slot = -1; for (int i = 0; i < AOMAX; i++) if (!g_aos[i]) { slot = i; break; }
     if (slot < 0) die("more than %d AudioOuts open at once", AOMAX);
     g_aos[slot] = a;
     pthread_mutex_unlock(&g_aos_lock);
-    if (use_au) { static pthread_once_t wd = PTHREAD_ONCE_INIT; pthread_once(&wd, au_watchdog_start); }
+    if (use_au) au_watch();
     au_info(g, ch, STATE_STOPPED);
     return RES_OK;
+}
+static aout *au_new(void *g, void *ev, int ch) {   // SWITCHU: an output of a state, opened again
+    aout *a = au_blank(ev, ch, atomic_fetch_add(&nopen, 1)); a->g = g; int use_au = real_audio();
+    LOG("audio #%d opened again for a saved state: channels %d, %s", a->id, ch, use_au ? "real output" : "silent sink");
+    if (use_au && au_create(a)) a->au = NULL;
+    objmap_put(g, a); pthread_mutex_lock(&g_aos_lock);
+    int slot = -1; for (int i = 0; i < AOMAX; i++) if (!g_aos[i]) { slot = i; break; }
+    if (slot < 0) die("more than %d AudioOuts open at once", AOMAX);
+    g_aos[slot] = a; pthread_mutex_unlock(&g_aos_lock);
+    if (use_au) au_watch();
+    return a;
 }
 HLE_FORCE("_ZN2nn5audio12OpenAudioOutEPNS0_8AudioOutEPNS_2os11SystemEventEPKcRKNS0_17AudioOutParameterE", "connect to the audout service; host AudioUnit / silent sink",
           Result, h_au_Open, void *g, void *ev, const char *name, const uint8_t *param) { return au_open_at(g, ev, name, param, __builtin_return_address(0)); }
@@ -644,10 +716,14 @@ static void au_stop_at(void *g, void *lr) {   // lr NULL: the stop inside Close,
     pthread_mutex_unlock(&g_aos_lock);
 }
 HLE_FORCE_BIG("_ZN2nn5audio12StopAudioOutEPNS0_8AudioOutE", "stop playback", void, h_au_Stop, void *g) { au_stop_at(g, dm_bigstack_caller(__builtin_return_address(0))); }
+static void au_gone(aout *a, void *g);
 static void au_close(void *g, void *lr) {
     au_note(ao(g), "Close", lr);
     au_stop_at(g, NULL);
-    aout *a = objmap_del(g);
+    aout *a = objmap_del(g); dm_ss_bind(a, NULL);   // SWITCHU
+    au_gone(a, g);
+}
+static void au_gone(aout *a, void *g) {   // g NULL: the game's object is not touched (a state takes its place)
     atomic_store_explicit(&a->notify_run, 0, memory_order_release);
     plat_sem_signal(a->notify_sem);
     pthread_join(a->notify_th, NULL);
@@ -661,7 +737,50 @@ static void au_close(void *g, void *lr) {
     plat_sem_destroy(a->notify_sem);
     if (a->rel_sem) plat_sem_destroy(a->rel_sem);
     pthread_mutex_destroy(&a->m); int ch = a->ch; free(a);
-    au_info(g, ch, STATE_STOPPED);
+    if (g) au_info(g, ch, STATE_STOPPED);
+}
+// SWITCHU: the game's outputs in a state (hle_savestate.c): their settings and queues; the blocks and the objects themselves are in the game's memory. All under dm_ss_aouts_hold, the game standing
+typedef struct { void *g, *ev; int32_t ch, state; uint32_t vol, nq, nr; uint64_t pos; gbuf *q[QMAX], *rel[RELMAX]; } ss_aout;
+struct ss_aouts { int n; ss_aout o[AOMAX]; };
+struct ss_aouts *dm_ss_aouts_save(void) {
+    struct ss_aouts *s = calloc(1, sizeof *s); if (!s) return NULL;
+    pthread_mutex_lock(&g_aos_lock);
+    for (int i = 0; i < AOMAX; i++) {
+        aout *a = g_aos[i]; if (!a || a->host_out || a->stream) continue;
+        ss_aout *o = &s->o[s->n++]; *o = (ss_aout){.g = a->g, .ev = a->event, .ch = a->ch, .state = atomic_load(&a->state), .vol = atomic_load(&a->vol), .pos = a->pos};
+        for (uint32_t k = atomic_load(&a->q_head), e = atomic_load(&a->q_tail); k != e; k++) o->q[o->nq++] = a->q[k & (QMAX - 1)];
+        for (uint32_t k = atomic_load(&a->rel_head), e = atomic_load(&a->rel_tail); k != e; k++) o->rel[o->nr++] = a->rel[k & (RELMAX - 1)];
+    }
+    pthread_mutex_unlock(&g_aos_lock); return s;
+}
+void dm_ss_aouts_free(struct ss_aouts *s) { free(s); }
+void dm_ss_aouts_io(ss_ar *f, struct ss_aouts **s) {
+    ss_arr(f, s, sizeof **s); if (f->bad) return;
+    if ((*s)->n < 0 || (*s)->n > AOMAX) { f->bad = 1; (*s)->n = 0; return; }
+    for (int i = 0; i < (*s)->n; i++) if ((*s)->o[i].nq > QMAX || (*s)->o[i].nr > RELMAX) f->bad = 1;
+}
+static aout *au_new(void *g, void *ev, int ch);
+void dm_ss_aouts_load(const struct ss_aouts *s) {
+    int kept = 0, made = 0, gone = 0; aout *had[AOMAX]; int nh = 0;
+    pthread_mutex_lock(&g_aos_lock); for (int i = 0; i < AOMAX; i++) if (g_aos[i] && !g_aos[i]->host_out && !g_aos[i]->stream) had[nh++] = g_aos[i]; pthread_mutex_unlock(&g_aos_lock);
+    for (int i = 0; i < nh; i++) {   // the outputs the state does not have
+        int f = 0; for (int k = 0; k < s->n; k++) f |= s->o[k].g == had[i]->g && s->o[k].ch == had[i]->ch; if (f) continue;
+        pthread_mutex_lock(&g_aos_lock); atomic_store(&had[i]->state, STATE_STOPPED); backend_stop(had[i]); pthread_mutex_unlock(&g_aos_lock);
+        objmap_del(had[i]->g); au_gone(had[i], NULL); gone++;
+    }
+    for (int k = 0; k < s->n; k++) {
+        const ss_aout *o = &s->o[k]; aout *a = NULL;
+        pthread_mutex_lock(&g_aos_lock); for (int i = 0; i < AOMAX; i++) if (g_aos[i] && !g_aos[i]->host_out && !g_aos[i]->stream && g_aos[i]->g == o->g) a = g_aos[i]; pthread_mutex_unlock(&g_aos_lock);
+        if (a) kept++; else { a = au_new(o->g, o->ev, o->ch); made++; }
+        pthread_mutex_lock(&g_aos_lock);
+        int was = atomic_load(&a->state); if (was == STATE_STARTED && o->state != STATE_STARTED) { atomic_store(&a->state, o->state); backend_stop(a); }
+        pthread_mutex_lock(&a->m); a->event = o->ev; a->pos = o->pos; atomic_store(&a->vol, o->vol); memcpy(a->q, o->q, sizeof a->q); memcpy(a->rel, o->rel, sizeof a->rel);
+        atomic_store(&a->q_head, 0); atomic_store(&a->q_tail, o->nq); atomic_store(&a->rel_head, 0); atomic_store(&a->rel_tail, o->nr); pthread_mutex_unlock(&a->m);
+        if (was != STATE_STARTED && o->state == STATE_STARTED) { atomic_store(&a->state, STATE_STARTED); if (a->au && !g_suspended) { a->stalled = 0; au_go(a, now_ns()); } else null_start(a); }
+        pthread_mutex_unlock(&g_aos_lock);
+        if (o->nr && a->event) notify_release(a);   // a signal that was still on its way is not in the state; one too many does no harm
+    }
+    if (nh || s->n) LOG("save state: sound outputs: %d as they were, %d opened again, %d closed", kept, made, gone);
 }
 HLE_FORCE_BIG("_ZN2nn5audio13CloseAudioOutEPNS0_8AudioOutE", "close the audio output", void, h_au_Close, void *g) { au_close(g, dm_bigstack_caller(__builtin_return_address(0))); }
 HLE_FORCE("_ZN2nn5audio16GetAudioOutStateEPKNS0_8AudioOutE", "playback state", int, h_au_State, const void *g) { return atomic_load_explicit(&ao(g)->state, memory_order_acquire); }
@@ -748,7 +867,7 @@ HLE_FORCE("_ZN2nn5audio22GetAudioInSampleFormatEPKNS0_7AudioInE", "recording sam
 
 // ---------- SDK 21's OutputStream (Xenoblade Chronicles 2's Switch 2 Edition, SDK 21.4.4) ----------
 enum { OS_NONE = 0, OS_STOPPED = 1, OS_STARTED = 2, OS_FLOAT = 5, OS_PCM16 = 2 };
-typedef struct { uint8_t key[64]; pthread_mutex_t m; int ch, fmt, cap, queued, nblk, state; } ostream;   // key: the AudioOut's object (au_info writes its first 16 bytes)
+typedef struct { uint8_t key[64]; pthread_mutex_t m; int ch, fmt, cap, queued, nblk, state; const void *g; } ostream;   // key: the AudioOut's object (au_info writes its first 16 bytes)
 typedef struct { gbuf b; int frames; int16_t pcm[]; } oblock;
 static ostream *os_of(const void *g) { ostream *o = objmap_get(g); if (!o) die("OutputStream %p was not opened by the host", g); return o; }
 static void os_reclaim(ostream *o) {   // under o->m: the blocks the output played
@@ -764,6 +883,7 @@ HLE_FORCE("_ZN2nn5audio32GetVirtualOutputDevicePropertiesEPNS0_23VirtualDevicePr
     memcpy(props, dev, 0x100);
     return RES_OK;
 }
+static void os_drop(void *stream);   // SWITCHU
 static Result os_open(void *g, void *ev, const int32_t *fmt, int frames, void *lr) {
     int f = fmt[0], ch = fmt[1], rate = fmt[2];
     if (f != OS_FLOAT && f != OS_PCM16) { LOG("[RED] OutputStream sample format %d: not supported, the open fails", f); return RES_FAIL; }
@@ -774,7 +894,7 @@ static Result os_open(void *g, void *ev, const int32_t *fmt, int frames, void *l
     uint8_t param[8] = {0}; *(int32_t *)param = RATE; *(uint16_t *)(param + 4) = (uint16_t)ch;
     Result r = au_open_at(o->key, ev, "OutputStream", param, lr);
     if (r) { free(o); return r; }
-    objmap_put(g, o);
+    objmap_put(g, o); o->g = g; dm_ss_bind_drop(o, "a sound output", os_drop);   // SWITCHU
     return RES_OK;
 }
 HLE_FORCE("_ZN2nn5audio16OpenOutputStreamEPNS0_16OutputStreamTypeEPNS_2os11SystemEventEPvmRKNS0_15AudioDeviceNameERKNS0_12StreamFormatEiiNS_4util10BitFlagSetILi32ENS0_16OutputStreamFlagEEE",
@@ -818,7 +938,11 @@ HLE_FORCE_BIG("_ZN2nn5audio17CloseOutputStreamEPNS0_16OutputStreamTypeE", "close
     au_stop_at(o->key, NULL);
     pthread_mutex_lock(&o->m); os_reclaim(o); pthread_mutex_unlock(&o->m);
     au_close(o->key, dm_bigstack_caller(__builtin_return_address(0)));
-    objmap_del(g); pthread_mutex_destroy(&o->m); free(o);
+    objmap_del(g); dm_ss_bind(o, NULL); /* SWITCHU */ pthread_mutex_destroy(&o->m); free(o);
+}
+static void os_drop(void *stream) {   // SWITCHU: for a saved state's load: closed, with the blocks it had
+    ostream *o = stream; au_stop_at(o->key, NULL); os_reclaim(o); pthread_mutex_lock(&g_aos_lock); au_release_pending(ao(o->key)); pthread_mutex_unlock(&g_aos_lock); os_reclaim(o);
+    au_close(o->key, NULL); objmap_del(o->g); pthread_mutex_destroy(&o->m); free(o);
 }
 HLE_FORCE("_ZN2nn5audio20GetOutputStreamStateEPKNS0_16OutputStreamTypeE", "stream state: 0 not open, 1 stopped, 2 started", int, h_os_State, const void *g) {
     ostream *o = objmap_get(g); return o ? o->state : OS_NONE;
@@ -907,20 +1031,34 @@ static void audio_suspend_apply(void);
 void dm_audio_suspend(int on) { pthread_mutex_lock(&g_aos_lock); g_bg_susp = on != 0; audio_suspend_apply(); pthread_mutex_unlock(&g_aos_lock); }
 void dm_audio_fast(int on) { pthread_mutex_lock(&g_aos_lock); g_ff_susp = on != 0; audio_suspend_apply(); pthread_mutex_unlock(&g_aos_lock); }
 static void audio_suspend_apply(void) {   // g_aos_lock held
-    int on = g_bg_susp || g_ff_susp;
-    if (g_suspended != on) {
-        g_suspended = on; int failed = 0;
-        for (int i = 0; i < AOMAX; i++) {
-            aout *a = g_aos[i];
-            if (!a || !a->au) continue;
-            // While suspended the silent sink consumes in real time instead: otherwise buffers are no longer released, the FMOD output thread waits forever and the game's audio pacing stalls (same for an incoming call interruption)
-            if (on) { if (a->backend == BK_AU) { au_stop(a->au); null_start(a); } }
-            else if (a->backend == BK_NULL) {
-                // The session may still be held by someone else (back in the game with a call not yet hung up): not fatal, the silent sink keeps covering and the watchdog retries
-                null_stop(a); a->stalled = 0; au_go(a, now_ns()); failed |= a->backend != BK_AU; }
+    static int was_bg, was_ff;
+    if (was_bg == g_bg_susp && was_ff == g_ff_susp) return;
+    was_bg = g_bg_susp; was_ff = g_ff_susp;
+    int on = g_bg_susp || g_ff_susp, failed = 0;
+    g_suspended = on;
+    for (int i = 0; i < AOMAX; i++) {
+        aout *a = g_aos[i];
+        if (!a || !a->au) continue;
+#if PLAT_ANDROID
+        if (g_bg_susp && a->held) { au_stop(a->au); a->held = 0; }   // the background during a fast forward: the stream stops, the silent sink goes on
+        if (!g_bg_susp && on && a->backend == BK_AU && au_hold(a->au)) { null_start(a); a->held = 1; continue; }   // fast forward: the stream stays, silent
+#endif
+        // While suspended the silent sink consumes in real time instead: otherwise buffers are no longer released, the FMOD output thread waits forever and the game's audio pacing stalls (same for an incoming call interruption)
+        if (on) { if (a->backend == BK_AU) { au_stop(a->au); null_start(a); } }
+        else if (a->backend == BK_NULL) {
+            null_stop(a); a->stalled = 0;
+#if PLAT_ANDROID
+            if (a->held) {
+                a->held = 0;
+                if (au_unhold(a->au)) { a->backend = BK_AU; a->wd_n = atomic_load_explicit(&a->cb_n, memory_order_relaxed); a->wd_t = now_ns(); continue; }
+                au_stop(a->au);
+            }
+#endif
+            // The session may still be held by someone else (back in the game with a call not yet hung up): not fatal, the silent sink keeps covering and the watchdog retries
+            au_go(a, now_ns()); failed |= a->backend != BK_AU;
         }
-        LOG("audio %s", on ? (g_bg_susp ? "suspended (background / interruption)" : "muted while fast-forwarding") : failed ? "resumed, an AudioUnit still refuses to start (retrying)" : "resumed (foreground / interruption ended)");
     }
+    LOG("audio %s", on ? (g_bg_susp ? "suspended (background / interruption)" : "muted while fast-forwarding") : failed ? "resumed, an AudioUnit still refuses to start (retrying)" : "resumed (foreground / interruption ended)");
 }
 // The media services were reset (iOS): every AudioUnit is invalid. Create each output's unit again and restart the ones that were playing; the front end has set the audio session up again first
 void dm_audio_reset(void) {
@@ -929,7 +1067,7 @@ void dm_audio_reset(void) {
         aout *a = g_aos[i]; if (!a || !a->au) continue;
         int playing = a->backend == BK_AU;
         if (playing) { au_stop(a->au); a->backend = BK_NONE; }
-        au_teardown(a->au);
+        au_teardown(a->au); a->held = 0; a->nlost = 0;   // SWITCHU: a held stream went with it; the new one may be low latency again
         au_status_t st = au_create(a);
         if (st) LOG("[RED] audio #%d: no AudioUnit after the media services reset (status %d): this output stays silent", a->id, (int)st);
         if (playing) { if (a->au && !g_suspended) { a->stalled = 0; au_go(a, now_ns()); } else null_start(a); }

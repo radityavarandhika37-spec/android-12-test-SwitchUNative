@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 
 /**
- * The game's menus (the quick menu's rail and rows, the game menu) as frosted liquid glass over the running game. The game draws into a SurfaceView, which
+ * The game's menus (the quick menu's rail and rows, the game menu) as liquid glass (or, by choice, tinted frosted glass) over the running game. The game draws into a SurfaceView, which
  * views cannot sample, so while a menu shows the game's last frame is copied (PixelCopy, at a third of the size: the frost hides it) a few times a second into
  * a view of the window's size that Glass.Back records in this process, the way Backdrop is recorded in the launcher's; the sheets are GlassDrawables over it,
  * smoked dark, blurred and bent at their edges. Before Android 13, or with no game surface, a smoked gradient with a light rim.
@@ -51,6 +51,9 @@ public final class GameGlass {
         }
     }
 
+    /** The game's surface, for a picture of it (SaveStates); null: none */
+    public static SurfaceView game() { return surface.get(); }
+
     /** GameActivity, once its views are in: the game's surface, and the view the glass samples (under everything, never drawn by its parent) */
     public static void attach(Activity a, SurfaceView sv, ViewGroup root) {
         surface = new WeakReference<>(sv);
@@ -67,15 +70,41 @@ public final class GameGlass {
      * opens from (left: a sheet on the right of the screen)
      */
     public static Drawable sheet(View host, float radiusDp, boolean roundLeft) {
+        host.setTag(R_TAG, new float[] { radiusDp, roundLeft ? 1 : 0 });
         float r = radiusDp * host.getResources().getDisplayMetrics().density;
         float[] radii = roundLeft ? new float[] { r, r, 0, 0, 0, 0, r, r } : new float[] { 0, 0, r, r, r, r, 0, 0 };
         if (snap == null || Build.VERSION.SDK_INT < 33) return smoked(radii);
         Glass.Back.source = snap;
         Su.Pal.load(host.getContext());
-        GlassDrawable g = new GlassDrawable(host, radii, true).smoked(Su.dp(host.getContext(), 24), 0x9E121218, 0xB80C0C10);
-        hosts.add(new WeakReference<>(host));
+        // Liquid glass (the default): the game shows through, bent at the edges, under a light blur and a dark tint that keeps light words readable over
+        // a bright scene. Tinted: the frosted smoked sheet the menus had before
+        boolean liquid = liquid(host.getContext());
+        GlassDrawable g = liquid ? new GlassDrawable(host, radii, true).smoked(Su.dp(host.getContext(), 8), 0x85101016, 0x940C0C10)
+                : new GlassDrawable(host, radii, true).smoked(Su.dp(host.getContext(), 24), 0x9E121218, 0xB80C0C10);
+        boolean known = false;
+        for (WeakReference<View> w : hosts) if (w.get() == host) known = true;
+        if (!known) {
+            hosts.add(new WeakReference<>(host));
+            // a menu showing starts the copies: the sheets are made with the game, hidden, when the loop finds nothing to copy for and stops
+            host.getViewTreeObserver().addOnPreDrawListener(() -> { if (!looping && host.isShown()) kick(); return true; });
+        }
         kick();
         return g;
+    }
+
+    private static final int R_TAG = 0x7f5e0001;   // a sheet's radius and side, for a restyle
+
+    /** The game menus' glass: liquid (true, the default) or tinted (Quick menu › General › Panel › Glass) */
+    public static boolean liquid(android.content.Context c) { return !"tinted".equals(Su.prefs(c).getString("game_glass", "liquid")); }
+
+    /** Sets it and redraws every menu sheet that is up */
+    public static void liquid(android.content.Context c, boolean on) {
+        Su.prefs(c).edit().putString("game_glass", on ? "liquid" : "tinted").apply();
+        for (WeakReference<View> w : new ArrayList<>(hosts)) {
+            View v = w.get();
+            Object t = v != null ? v.getTag(R_TAG) : null;
+            if (t instanceof float[]) v.setBackground(sheet(v, ((float[]) t)[0], ((float[]) t)[1] != 0));
+        }
     }
 
     private static Drawable smoked(float[] radii) {

@@ -5,9 +5,81 @@ Since v0.1.0, SwitchUNative has its own version numbers, and each release names 
 with SwitchUNative's own changes, below. Earlier releases were named after the Peanuts Native version alone (0.1.10, builds 1 to 13).
 Everything Peanuts Native changed is in its own release notes.
 
-## v1.0.0 pre-release 3
+## v1.0.25
 
-The last preview before 1.0.0.
+A new game, and liquid glass in the game menus.
+
+### New game
+- **My Little Puppy**: a new port (Unity 2022.3). Plays at 60 fps, and at **120 fps** with the 120 cap, on an Odin 3. Save states work in it.
+
+### Game menus
+- **Liquid glass**: the game menu and the quick menu are now clear glass over the running game, bent at their edges, with a light blur and a tint
+  that keeps the words readable over a bright scene. Before, the glass never received a picture of the game and drew over a dark fill. The frosted
+  look is still there: Quick menu, *Menu settings*, *Glass*: **Liquid glass** or **Tinted**. It changes at once.
+- **Both menus at once**: with the game menu and the quick menu open side by side, a touch on the quick menu now works straight away. Before, the
+  first touch only closed the game menu.
+
+## v1.0.2
+
+Save states for every game, and more fixes for Tears of the Kingdom.
+
+### Save states
+- **Save the game at any moment and go back to it**, as in an emulator: Back, then *Save states*. Four places for each game, each with its picture and time, and a bar while it
+  saves or loads. Saving takes one to three seconds. A state also loads after the app was closed or the device restarted: start the game, wait for its first screen, then load.
+- Tested in Tears of the Kingdom, Dying Light, Kingdom Come: Deliverance, Sniper Elite 4, Sifu, Another Crab's Treasure, DREDGE, Undertale and DELTARUNE. Other games should work too;
+  where one cannot be saved, the menu says why.
+- A state belongs to the version of the app, the game and its mods it was made with: **after an app update old states no longer load.** Keep using the game's own saves for real progress.
+- A state made while a movie plays loads only until the app is closed.
+
+### The Legend of Zelda: Tears of the Kingdom
+- **Steady 60 fps** (on by default): up to 60 fps in busy places such as Lookout Landing, about 50 before. The white flashes an earlier test version had are gone.
+- **No more pattern in the shading of shrine walls**: *Sharper ambient occlusion* drew a fine weave on flat walls that crawled with the camera.
+- **Cheats for version 1.4.3**: the built-in ones were those of 1.0.0 and did nothing. 65 cheats for 1.4.3 are in now, with a new one for 999,999 rupees.
+
+### Every game
+- **Fewer stutters while moving**: memory for new textures is made ready in the background, and small memory pools are placed much faster. In Tears of the Kingdom the longest
+  frame of a test run went from 43 ms to under 30.
+
+### Sniper Elite 4
+- The magenta texture fix from v1.0.1 ran for every game. It is now this game's own option (*Magenta texture fix*, on by default), and other games no longer use it.
+
+## v1.0.1
+
+The first full release since v0.1.1: everything in the 1.0.0 pre-releases below, and a round of fixes for Tears of the Kingdom.
+
+### The Legend of Zelda: Tears of the Kingdom
+- **Rain and smoke are back**: falling raindrops, the smoke of defeated enemies and some other effects were invisible.
+- **Shrine floors** no longer flicker with dark triangles (*Shrine floor fix*, on by default).
+- **Ambient occlusion** is drawn in more detail (*Sharper ambient occlusion*, on by default).
+
+### Every game
+- Long sessions keep their frame rate: a log helper's table filled up after a while and slowed down every draw.
+
+### Sniper Elite 4
+- Magenta textures in the campaign and the menus, and a broken picture after going back to the main menu, are fixed. Found and fixed by
+  [ridhanwara](https://github.com/ridhanwara) (#18), tested on a Galaxy S23.
+
+### Fast forward
+- **Up to 16x.** A game whose frames cannot keep up runs as fast as they allow, and the badge shows that speed.
+- The game's whole sound could stay gone after fast forward. It now keeps its output open and goes on.
+- Known issue: after switching fast forward on and off many times, single sounds (footsteps, music, weapons) can stay missing until the game is started again.
+- It no longer switches between docked and handheld, which many games answer with a pause. It lowers the drawing resolution instead (*Lower resolution while fast*, on by default).
+
+### Overlay
+- The MangoHud-style overlay shows 1% lows and the other rows the built-in overlay has.
+
+## v1.0.0 pre-release 4
+
+A fix release: Tears of the Kingdom runs at full speed again.
+
+### Fixes
+- **The Legend of Zelda: Tears of the Kingdom** dropped to **23-41 fps** in pre-release 1 to 3 (80 fps in Peanuts Native on the same Odin 3). A vertex
+  data fix made for Sniper Elite 4 was switched on for every game, and on many of Tears of the Kingdom's draws it read and copied vertex data on the
+  CPU. It is now off for every game but Sniper Elite 4: Tears of the Kingdom's draws cost what they cost before, and it holds 60 fps with Smooth
+  frame pacing on (turn it off to let it run between 60 and 120).
+- **Sniper Elite 4** keeps the fix as a game option, *Foliage fix*, on by default, so its terrain and foliage draw as before.
+
+## v1.0.0 pre-release 3
 
 ### New game
 - **Another Crab's Treasure** (`0100A21017C42000`, update 2.0.001.6): a new profile. It reaches its title screen at **121 fps** on an Odin 3;

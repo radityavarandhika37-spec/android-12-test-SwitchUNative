@@ -10,7 +10,7 @@
 void front_run(void (*guest)(void)) {
     vka_pso_prepare_launch();   // PEANUTS: startup waits for the cold pipeline build when a seed ships
     LOG("front end: the guest runs on this thread; presents go to the launcher's window (nxhost_set_window)");
-    guest();
+    plat_main_stack_run(guest);   // SWITCHU: on a stack at a fixed address, for save states
 }
 void *front_metal_layer(void) { return NULL; }
 int front_screen_max_fps(void) { return 0; }

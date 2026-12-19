@@ -138,6 +138,7 @@ public final class CheatsBridge {
             Profile p = Profile.of(titleId);
             if (!CheatSources.appKnown(folder) && !master && CheatsDb.has(builds(titleId, null))) CheatSources.appEnabled(folder, true);   // SWITCHU: the built-in cheats database's file is on at first (every cheat in it stays off until the player turns it on)
             if (!CheatSources.appKnown(folder) && (master || p != null && p.cheats)) CheatSources.appEnabled(folder, master);   // only a game that has had the switch writes a state
+            dropOtherVersions(folder, builds(titleId, null));   // SWITCHU
             List<CheatSources.Source> moved = CheatSources.migrate(folder, System.currentTimeMillis());
             if (!moved.isEmpty()) android.util.Log.i("peanuts", "cheats: " + titleId + ": " + moved.size() + " imported file(s) are sources now");
         } catch (IOException | RuntimeException e) {
@@ -335,6 +336,17 @@ public final class CheatsBridge {
         }
         if (added.isEmpty()) { Toast.makeText(a, "Imported already: " + String.join(", ", same) + ".", Toast.LENGTH_LONG).show(); return; }
         Toast.makeText(a, a.getString(R.string.cheats_imported, String.join(", ", added)), Toast.LENGTH_LONG).show();
+    }
+
+    /**
+     * SWITCHU: once the app has cheats for this build, a file it had offered for another version (CheatsPage.otherVersions) goes: its codes name places of another program,
+     * so at best they do nothing. Returns whether one went
+     */
+    public static boolean dropOtherVersions(File folder, Set<String> builds) {
+        boolean any = false;
+        if (CheatsDb.has(builds)) for (CheatSources.Source s : CheatSources.list(folder))
+            if (CheatSources.FROM_APP.equals(s.from) && s.name.startsWith("Built-in, made for ")) any |= CheatSources.remove(folder, s.id);
+        return any;
     }
 
     /** SWITCHU: the built-in database's cheat files of this game for other builds (build → file): CheatsPage offers them, untested, for this build */

@@ -109,7 +109,7 @@ typedef struct { void *ptr; uint64_t cap, size; } gbuf;       // same as the fro
 typedef struct {
     void *handle[2];                         // AudioRendererHandle (renderer object, client state); handle[0] NULL: a free slot
     uint8_t *sys;                            // its AudioRenderSystem, from its first render or update (ar_of_sys)
-    _Atomic int open;
+    _Atomic int open, gone;                  // SWITCHU: gone: its thread leaves, to be started again (save states, below)
     void *render_tt;                         // the render thread (ThreadType from dm_guest_thread_spawn): Close joins it before the SDK tears the renderer down
     int16_t frame[FRAME_MAX * 2]; int frame_n;   // the latest frame (stereo int16)
     _Atomic uint64_t frames, nonsilent, updates, renders, catchups;
@@ -153,8 +153,11 @@ static void render_mu_init(void) { pthread_mutexattr_t a; pthread_mutexattr_init
 // neither side ever went on, the renderer stopped for good and the game's cutscene clock with it (Metroid Dread, issue #8: the game's 45,692nd render)
 static void render_lock(void) { pthread_once(&g_render_mu_once, render_mu_init); dm_host_mutex_lock(&g_render_mu); }
 static void render_unlock(void) { pthread_mutex_unlock(&g_render_mu); }
+void dm_audren_hold(int on) { if (on) render_lock(); else render_unlock(); }   // SWITCHU: save states (hle_savestate.c): the renderers held between two blocks
 
+__attribute__((weak)) void dm_guest_thread_again(void); __attribute__((weak)) void dm_ss_host_leave(void);   // SWITCHU: hle_guestthread.c, hle_thread.c
 static void render_main(void *arg) {
+    if (dm_guest_thread_again) dm_guest_thread_again();   // SWITCHU: it can be started again from here at any time
     ar_t *a = arg; t_ar = a;   // PEANUTS: the thread's renderer (gbuf moved up to ar_t)
     void (*exec)(void *, void *) = gsym("_ZN2nn5audio29ExecuteAudioRendererRenderingENS0_19AudioRendererHandleE");
     void *out = dm_pcmout_open(2);
@@ -177,13 +180,13 @@ static void render_main(void *arg) {
     // at once, and the thread rendered four frames in 1.6 ms then nothing for 18 ms: the renderer event fired in bursts (one or two wakes for four frames), the game's updates between
     // bursts rendered catch-up frames (Fire Emblem: Three Houses: 550 per 2000) and the sound dragged
     uint64_t next = now_ns();
-    while (atomic_load(&a->open)) {   // PEANUTS: a->
+    while (atomic_load(&a->open) && !atomic_load(&a->gone)) {   // PEANUTS: a->
         int held = 0;   // PEANUTS: the output held the thread back (see the pacing below)
         while (!nfree) {   // wait for the output to hand a block back (silent sink / sound card); it signals each release, so the thread sleeps until then (it used to poll every 1 ms)
             gbuf *b = dm_pcmout_released(out);
             if (b) { free_list[nfree++] = b; break; }
             held = 1; dm_pcmout_wait(out, 10);
-            if (!atomic_load(&a->open)) break;   // PEANUTS: a->
+            if (!atomic_load(&a->open) || atomic_load(&a->gone)) break;   // PEANUTS: a->
         }
         if (!nfree) break;
         uint64_t t = now_ns();   // PEANUTS: clock pacing (see above)
@@ -214,6 +217,7 @@ static void render_main(void *arg) {
     }
     dm_pcmout_close(out);   // the output would otherwise keep its sound card callback or silent sink running and hold one of the AudioOut slots after the renderer closes
     cq_popped(a);   // an update waiting for queue space (catch-up pacing) sees open cleared   // PEANUTS: a
+    if (atomic_load(&a->open) && atomic_load(&a->gone)) dm_ss_host_leave();   // SWITCHU: does not return
 }
 
 // Both OpenAudioRenderer forms: CPU rendering + manual execution, then the host's render thread. With the event the game waits on it, which each render signals; without it the
@@ -228,7 +232,7 @@ static __thread int t_in_open;
 // substitutes stores the object in that slot instead (SDK 3 sdk+0x17dffc, SDK 12 sdk+0x4d274), and ExecuteAudioRendererRendering signals it after every render, so the game's
 // object had to outlive the renderer, which Horizon never asks of it. LEGO Star Wars: The Skywalker Saga (SDK 12) passes one on its stack, Little Nightmares (SDK 3) reuses its
 // memory, and the render thread's first SignalSystemEvent aborted on a state byte (+0x28) that was no longer the event's. The SDK now gets one of these, alive until Close
-static struct { void *obj; uint8_t ev[0x80] __attribute__((aligned(16))); } g_rev[4];   // obj: the renderer (handle[0]) it belongs to, NULL when free
+static struct rev { void *obj; uint8_t ev[0x80] __attribute__((aligned(16))); } g_rev[4];   // obj: the renderer (handle[0]) it belongs to, NULL when free
 static pthread_mutex_t g_rev_mu = PTHREAD_MUTEX_INITIALIZER;
 static void *rev_take(void) {
     pthread_mutex_lock(&g_rev_mu); void *ev = NULL;
@@ -245,6 +249,8 @@ static void *rev_find(void *obj) {
     for (int i = 0; i < 4 && !ev; i++) if (g_rev[i].obj == obj) ev = g_rev[i].ev;
     pthread_mutex_unlock(&g_rev_mu); return ev;
 }
+__attribute__((weak)) void *dm_lend(size_t n); __attribute__((weak)) int dm_lend_free(void *p);   // SWITCHU: hle_savestate.c (a test links this file alone)
+static void owned_free(void *p) { if (!dm_lend_free || !dm_lend_free(p)) free(p); }
 static Result ar_open(void **handle, void *ev, const uint8_t *param, void *work, size_t sz, void *ra) {   // PEANUTS: ra, the game's call site
     static Result (*orig_ev)(void **, void *, const uint8_t *, void *, size_t), (*orig)(void **, const uint8_t *, void *, size_t);
     if (!orig_ev) orig_ev = gsym("_ZN2nn5audio17OpenAudioRendererEPNS0_19AudioRendererHandleEPNS_2os11SystemEventERKNS0_22AudioRendererParameterEPvm");
@@ -264,7 +270,8 @@ static Result ar_open(void **handle, void *ev, const uint8_t *param, void *work,
         size_t service = ar_service_work_size(p), guest_need = service ? service : need;
         if (sz < guest_need) { LOG("[RED] audren: work buffer %#zx is smaller than the service requirement %#zx", sz, guest_need); return RES_FAIL; }
         if (need > sz) {
-            if (posix_memalign(&owned, WORK_PAGE, need)) { LOG("[RED] audren: cannot allocate local renderer work buffer %#zx", need); return RES_FAIL; }
+            if (dm_lend) owned = dm_lend(need);   // SWITCHU: where a save state carries it
+            if (!owned && posix_memalign(&owned, WORK_PAGE, need)) { LOG("[RED] audren: cannot allocate local renderer work buffer %#zx", need); return RES_FAIL; }
             memset(owned, 0, need); work = owned; sz = need;
             LOG("audren: host backs local renderer work buffer %p+%#zx", work, sz);
         }
@@ -273,7 +280,7 @@ static Result ar_open(void **handle, void *ev, const uint8_t *param, void *work,
     void *sev = ev && *(int32_t *)(param + P_DEVICE) == 0 ? rev_take() : NULL;
     if (ev && *(int32_t *)(param + P_DEVICE) == 0 && !sev) LOG("[RED] audren: all renderer events in use: the SDK keeps the game's event, which must then outlive the renderer");
     t_in_open = 1; Result r = ev ? orig_ev(handle, sev ? sev : ev, p, work, sz) : orig(handle, p, work, sz); t_in_open = 0;
-    if (r) { free(owned); rev_set(sev, NULL); LOG("[RED] audren: SDK OpenAudioRenderer failed %#x", r); return r; }
+    if (r) { owned_free(owned); rev_set(sev, NULL); LOG("[RED] audren: SDK OpenAudioRenderer failed %#x", r); return r; }
     if (owned) objmap_put(handle[0], owned);   // Close releases it only after the render thread and the SDK have finished with it
     // The renderer event as the service gives it. With the DSP service (device 0, what the game asked for) OpenAudioRenderer attaches the service's kernel event (auto-clear,
     // AttachReadableHandleToSystemEvent); with CPU + manual it creates a local one instead (CreateSystemEvent(ev, AutoClear, false), SDK 4: sdk+0x190b6c). A signal of a local
@@ -323,7 +330,7 @@ HLE_FORCE("_ZN2nn5audio18CloseAudioRendererENS0_19AudioRendererHandleE", "close 
     if (a && a->render_tt) { atomic_store(&a->open, 0); dm_guest_thread_join(a->render_tt); a->render_tt = NULL; }
     void *owned = objmap_del(obj), *sev = rev_find(obj);
     orig(obj, state);
-    free(owned);
+    owned_free(owned);
     if (a) { pthread_mutex_lock(&g_ar_mu); a->handle[0] = NULL; a->sys = NULL; pthread_mutex_unlock(&g_ar_mu); }   // PEANUTS
     if (sev) {   // the SDK's Close does not touch the event (SDK 3 to 18); destroying it closes the renderer's ends, and the game's copied read end stays the game's
         static void (*destroy)(void *); if (!destroy) destroy = gsym("_ZN2nn2os18DestroySystemEventEPNS0_15SystemEventTypeE");
@@ -716,3 +723,21 @@ HLE_FORCE("_ZN2nn5audio38AcquireAudioDeviceNotificationForInputEPNS_2os11SystemE
 // SDK 7 names of the two above (Super Mario Odyssey): the device-switch event and the active channel count
 HLE_FORCE("_ZN2nn5audio36AcquireAudioDeviceSwitchNotificationEPNS_2os11SystemEventE", "output device switch notification (SDK 7 name): bound, never signaled", void, h_ad_Notify7, void *ev) { hle_bind_system_event(ev, 0); }
 HLE_FORCE("_ZN2nn5audio21GetActiveChannelCountEv", "output channel count (SDK 7 name): 2", int, h_ad_Channels7, void) { return 2; }
+
+// SWITCHU begin: save states (hle_savestate.c): the renderers, whose threads leave for a load and start again after it
+#include "hle_savestate.h"
+struct ss_ar { ar_t a[AR_MAX]; struct rev r[4]; };
+int dm_audren_retire(void) {   // returns how many threads leave
+    int n = 0; pthread_mutex_lock(&g_ar_mu); for (int i = 0; i < AR_MAX; i++) if (g_ar[i].handle[0] && g_ar[i].render_tt && atomic_load(&g_ar[i].open)) { atomic_store(&g_ar[i].gone, 1); n++; } pthread_mutex_unlock(&g_ar_mu);
+    return n;
+}
+void dm_audren_back(void) { for (int i = 0; i < AR_MAX; i++) atomic_store(&g_ar[i].gone, 0); }   // before they start again
+struct ss_ar *dm_ss_audren_save(void) { struct ss_ar *o = malloc(sizeof *o); if (o) { memcpy(o->a, g_ar, sizeof g_ar); memcpy(o->r, g_rev, sizeof g_rev); } return o; }
+void dm_ss_audren_free(struct ss_ar *o) { free(o); }
+void dm_ss_audren_io(ss_ar *a, struct ss_ar **pp) { ss_arr(a, pp, sizeof **pp); }
+int dm_ss_audren_open(const struct ss_ar *o) { int n = 0; for (int i = 0; i < AR_MAX; i++) n += o->a[i].handle[0] != NULL; return n; }
+void dm_ss_audren_load(const struct ss_ar *o) {
+    for (int i = 0; i < AR_MAX; i++) { memcpy(&g_ar[i], &o->a[i], sizeof g_ar[i]); pthread_mutex_init(&g_ar[i].cq_mu, NULL); pthread_cond_init(&g_ar[i].cq_cv, NULL); atomic_store(&g_ar[i].gone, 0); }
+    memcpy(g_rev, o->r, sizeof g_rev);
+}
+// SWITCHU end

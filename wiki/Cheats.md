@@ -22,7 +22,7 @@ SwitchUNative carries the gameplay cheats of [switch-cheats-db](https://github.c
 - **Update cheats** takes the newest release of the database from GitHub now; the app also checks once a day by itself.
 - **Import custom cheat** takes an Atmosphère cheat file (`<build ID>.txt`) or a zip of them and adds it to every game in your library whose build it is for.
 - In a game's **Mods & Cheats**, **Enable cheats** shows every cheat for the game; each is off until you switch it, here or in the Quick menu while the game runs. With it off the game starts without cheats.
-- **Cheats for another version**: when the database has cheats for other builds of the game only, the page offers them. They were made for another version: code cheats may crash the game, pointer cheats sometimes work.
+- **Cheats for another version**: when the database has cheats for other builds of the game only, the page offers them. They were made for another version: code cheats may crash the game, pointer cheats sometimes work. Once an update of the app brings cheats for your version, these are removed.
 
 ## The files
 

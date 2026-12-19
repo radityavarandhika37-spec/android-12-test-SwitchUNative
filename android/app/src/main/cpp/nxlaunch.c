@@ -667,6 +667,29 @@ JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_decoupleSet(JNIEnv *env,
 #pragma weak nxhost_speed_set
 void nxhost_speed_set(int pct);
 JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_speedSet(JNIEnv *env, jclass cls, jint pct) { (void)env; (void)cls; if (!nxhost_speed_set) return JNI_FALSE; nxhost_speed_set(pct); return JNI_TRUE; }
+#pragma weak nxhost_speed_now
+int nxhost_speed_now(void);
+JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_speedNow(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_speed_now ? nxhost_speed_now() : 100; }
+#pragma weak nxhost_ff_res_set
+int nxhost_ff_res_set(int on);
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_ffResSet(JNIEnv *env, jclass cls, jboolean on) { (void)env; (void)cls; return nxhost_ff_res_set && nxhost_ff_res_set(on) ? JNI_TRUE : JNI_FALSE; }
+// SWITCHU: save states (Native.stateSave / stateLoad / stateProgress; hle_savestate.c)
+#pragma weak nxhost_state_save
+int nxhost_state_save(const char *path, char *msg, int n);
+#pragma weak nxhost_state_load
+int nxhost_state_load(const char *path, char *msg, int n);
+#pragma weak nxhost_state_progress
+int nxhost_state_progress(void);
+static jboolean state_call(JNIEnv *env, int (*f)(const char *, char *, int), jstring path, jobjectArray why) {
+    char msg[256] = ""; int ok = 0; const char *p = path ? (*env)->GetStringUTFChars(env, path, NULL) : NULL;
+    if (!f) snprintf(msg, sizeof msg, "this version has no save states"); else if (p) ok = f(p, msg, sizeof msg);
+    if (p) (*env)->ReleaseStringUTFChars(env, path, p);
+    if (why && (*env)->GetArrayLength(env, why) > 0) { jstring s = (*env)->NewStringUTF(env, msg); if (s) (*env)->SetObjectArrayElement(env, why, 0, s); }
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_stateSave(JNIEnv *env, jclass cls, jstring path, jobjectArray why) { (void)cls; return state_call(env, nxhost_state_save, path, why); }
+JNIEXPORT jboolean JNICALL Java_dev_nxnative_android_Native_stateLoad(JNIEnv *env, jclass cls, jstring path, jobjectArray why) { (void)cls; return state_call(env, nxhost_state_load, path, why); }
+JNIEXPORT jint JNICALL Java_dev_nxnative_android_Native_stateProgress(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_state_progress ? nxhost_state_progress() : -1; }
 // Hold 60 fps, live from the in-game panel (Native.hold60Set)
 // SWITCHU: Smooth frame pacing, live from the in-game panel (Native.fpsSmoothSet)
 JNIEXPORT void JNICALL Java_dev_nxnative_android_Native_fpsSmoothSet(JNIEnv *env, jclass cls, jboolean on) { (void)env; (void)cls; if (nxhost_fps_smooth_set) nxhost_fps_smooth_set(on ? 1 : 0); }

@@ -1164,6 +1164,9 @@ static double g_p90_sum; static uint64_t g_p90_n;
 _Atomic int64_t vka_period_min_ns;   // the shortest present period the game asked for (vka_perf.c vka_perf_frame); 0 = none yet
 // PEANUTS: a period no shorter than the active frame cap's (hle_fpslock.c dm_fps_cap_get, else the frame limit): the GPU floor's period here and the ADPF target (vka_perf.c), one rule
 int64_t vka_cap_period_clamp(int64_t ns) {
+    // SWITCHU: fast forward shows few frames but needs every frame the cores can make: against a 30 fps cap's 33 ms the governor held them at 1.2-1.4 GHz (Tears of the Kingdom)
+    int nxhost_speed_now(void) __attribute__((weak));
+    if (&nxhost_speed_now && nxhost_speed_now() > 100) return 8333333;
     int dm_fps_cap_get(void) __attribute__((weak)), nxhost_fps_limit_get(void) __attribute__((weak));
     int cap = &dm_fps_cap_get ? dm_fps_cap_get() : (&nxhost_fps_limit_get ? nxhost_fps_limit_get() : 0);
     if (cap > 0) {

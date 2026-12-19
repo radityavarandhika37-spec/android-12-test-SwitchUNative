@@ -184,6 +184,7 @@ final class Profile {
         public final String needs;   // fixup marker required by this option (e.g. "OOT_PATCHES"), or ""
         public final String patches; // exact-build literal code words, '~' between rows
         public final String group;   // PEANUTS: the option_group it belongs to (one radio choice, at most one member on), or ""
+        public final String value;   // SWITCHU: what the environment line sets ("1" unless the row has value=<text>)
 
         public Option(String env, String label, String description, boolean live, String implies, String needs) {
             this(env, label, description, live, implies, needs, "");
@@ -194,6 +195,11 @@ final class Profile {
         }
 
         public Option(String env, String label, String description, boolean live, String implies, String needs, String patches, String group) {   // PEANUTS: group
+            this(env, label, description, live, implies, needs, patches, group, "");
+        }
+
+        public Option(String env, String label, String description, boolean live, String implies, String needs, String patches, String group, String value) {   // SWITCHU: value
+            this.value = value != null && !value.isEmpty() ? value : "1";
             this.group = group != null ? group : "";
             this.env = env != null ? env : "";
             this.label = label != null ? label : "";
@@ -211,7 +217,7 @@ final class Profile {
         public boolean hasImplies() { return !implies.isEmpty(); }
         public boolean hasNeeds() { return !needs.isEmpty(); }
 
-        public String envLine() { return env + "=1"; }
+        public String envLine() { return env + "=" + value; }
 
         /** Whether this option's required fixup marker (if any) is present in the pack */
         public boolean isSupported(File packDir) {
@@ -224,17 +230,17 @@ final class Profile {
             Option that = (Option) o;
             return live == that.live && env.equals(that.env) && label.equals(that.label)
                     && description.equals(that.description) && implies.equals(that.implies)
-                    && needs.equals(that.needs) && patches.equals(that.patches) && group.equals(that.group);   // PEANUTS: group
+                    && needs.equals(that.needs) && patches.equals(that.patches) && group.equals(that.group) && value.equals(that.value);   // PEANUTS: group
         }
 
         @Override public int hashCode() {
-            return java.util.Objects.hash(env, label, description, live, implies, needs, patches, group);   // PEANUTS: group
+            return java.util.Objects.hash(env, label, description, live, implies, needs, patches, group, value);   // PEANUTS: group
         }
 
         @Override public String toString() {
             return env + "|" + label + "|" + description + "|" + (live ? "live" : "restart")
                     + (hasImplies() ? "|implies=" + implies : "") + (hasNeeds() ? "|needs=" + needs : "")
-                    + (patches.isEmpty() ? "" : "|patches=" + patches) + (group.isEmpty() ? "" : "|group=" + group);   // PEANUTS: group
+                    + (patches.isEmpty() ? "" : "|patches=" + patches) + (group.isEmpty() ? "" : "|group=" + group) + (value.equals("1") ? "" : "|value=" + value);   // PEANUTS: group
         }
     }
 
@@ -293,13 +299,15 @@ final class Profile {
                 String implies = f.length > 4 ? f[4].trim() : "";
                 String needs = f.length > 5 ? f[5].trim() : "";
                 String patches = f.length > 6 ? f[6].trim() : "";
+                String value = "";   // SWITCHU
                 String group = "";   // PEANUTS begin: fields from the 8th on are <key>=<value> tokens in any order (build.gradle optionsOf); a key this build does not know is ignored
                 for (int k = 7; k < f.length; k++) {
                     String tok = f[k].trim();
                     if (tok.startsWith("group=")) group = tok.substring("group=".length()).trim();
+                    if (tok.startsWith("value=")) value = tok.substring("value=".length()).trim();   // SWITCHU
                 }
                 // PEANUTS end
-                out.add(new Option(f[0].trim(), f[1].trim(), f[2].trim(), live, implies, needs, patches, group));
+                out.add(new Option(f[0].trim(), f[1].trim(), f[2].trim(), live, implies, needs, patches, group, value));
             }
         }
         return Collections.unmodifiableList(out);

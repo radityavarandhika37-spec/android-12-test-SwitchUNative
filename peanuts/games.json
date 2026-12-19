@@ -172,7 +172,8 @@
     "0100A0D022A68000",
     "010007B010FCC000",
     "01008C8012920000",
-    "0100A21017C42000"
+    "0100A21017C42000",
+    "01005EB0269DE000"
   ],
   "games": [
     {
@@ -1986,6 +1987,25 @@
       ],
       "profile": "dm/games/01006C7021024000/game.tsv",
       "note": "dm/games/01006C7021024000/README.md"
+    },
+    {
+      "title_id": "01005EB0269DE000",
+      "name": "My Little Puppy",
+      "profile_name": "My Little Puppy",
+      "builds": [
+        {
+          "version": "v0",
+          "number": 0,
+          "display": null
+        }
+      ],
+      "readme_update": "v0",
+      "package": "v0",
+      "companion": false,
+      "since": "0.1.10",
+      "contributors": [],
+      "profile": "dm/games/01005EB0269DE000/game.tsv",
+      "note": null
     },
     {
       "title_id": "0100B63016916000",

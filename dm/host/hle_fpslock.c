@@ -753,6 +753,7 @@ static void smooth_tick(uint64_t now, uint64_t deadline, uint64_t work, int fixe
     } else if (s.changed == 3 && nlog < 40) { nlog++; LOG("main: smooth frame pacing: %d fps kept (the try held)", held ? held : top); }
     else if (s.changed == 1 && nlog < 40) { nlog++; LOG("main: smooth frame pacing: back to %d fps (the try failed; next in %u s)", held ? held : top, s.wait_s); }
 }
+static void ff_tick(void);   // SWITCHU: fast forward's speed (below)
 static void fps_limit_wait(void) {
     if (!PLAT_ANDROID) return;   // only the Android launcher sets a frame limit
     int lim = limit_raw();
@@ -785,11 +786,34 @@ static void fps_limit_wait(void) {
 // frame then plays slower (one 1/60 s step for a longer frame) instead of halving the frame rate. The game's own other modes stay (2: its 30 fps form for three or four players)
 static _Atomic int g_hold60 = -1;
 // SWITCHU: fast forward, live from the launcher (Native.speedSet): the guest's clocks, waits, vsync event, pacing and audio at pct / 100 of real time; 100 back to normal
+// The speed asked for is the most it runs at. A game that steps by the time between its frames takes ever longer steps the further the clock outruns its frames: 16x on a
+// game that makes 80 frames a second is 200 ms a frame, where physics, cameras and streaming break (Tears of the Kingdom at 8x stepped 90-100 ms). So the clock runs only as
+// fast as keeps a frame within DM_FF_STEP_MS of game time (default 66: the game at 15 fps), measured again about five times a second: down at once (a loading burst, a
+// pipeline being made), up by half at a time. Never under 110 while it is on, which the rest of the host reads as fast forward
 void dm_speed_set(int pct);
+static _Atomic int g_ff_want = 100; static _Atomic uint32_t g_ff_gen;
+static void ff_tick(void) {   // once a present, on the game's thread
+    int want = atomic_load_explicit(&g_ff_want, memory_order_relaxed);
+    if (want <= 100) return;
+    static int step_ms, lo, hi, nlog; static uint64_t t0, tlog; static uint32_t n, gen;
+    if (!step_ms) { const char *e = getenv("DM_FF_STEP_MS"); step_ms = e ? atoi(e) : 0; if (step_ms < 16 || step_ms > 1000) step_ms = 66; }
+    uint64_t now = plat_abs_time(); uint32_t g = atomic_load(&g_ff_gen);
+    if (g != gen || !t0) { gen = g; t0 = tlog = now; n = 0; lo = hi = dm_speed_pct(); return; }
+    n++;
+    uint64_t dt = now - t0;
+    if (dt < 200000000ull) return;
+    int cur = dm_speed_pct(), next = ff_govern(cur, want, n, dt, step_ms);
+    t0 = now; n = 0;
+    if (next != cur && atomic_load(&g_ff_gen) == g) dm_speed_set(next);
+    if (next < lo) lo = next; if (next > hi) hi = next;
+    if (now - tlog > 5000000000ull) { if (nlog++ < 60) LOG("main: fast forward: %d%% now, %d to %d%% in the last 5 s (asked %d%%; a frame holds %d ms of game time at most)", next, lo, hi, want, step_ms); tlog = now; lo = hi = next; }
+}
+__attribute__((visibility("default"))) int nxhost_speed_now(void) { return dm_speed_pct(); }   // the speed it runs at now, for the launcher's badge
 __attribute__((visibility("default"))) void nxhost_speed_set(int pct) {
-    if (pct < 100) pct = 100;
+    if (pct < 100) pct = 100; if (pct > 1600) pct = 1600;
     int was = dm_speed_pct();
-    dm_speed_set(pct);
+    atomic_store(&g_ff_want, pct); atomic_fetch_add(&g_ff_gen, 1);
+    dm_speed_set(pct > 200 && was <= 200 ? 200 : pct < was || pct <= 200 ? pct : was);   // up from 2x as the frames allow (ff_tick)
     dm_audio_fast(pct > 100);
     if (was != dm_speed_pct()) LOG("main: fast forward %s (%d%% of real time)", pct > 100 ? "on" : "off", dm_speed_pct());
 }
@@ -856,6 +880,7 @@ static void ue_uncap_tick(void) {
 }
 
 void dm_fps_lock_tick(void) {
+    ff_tick();   // SWITCHU
     fps_limit_wait();
     atomic_fetch_add_explicit(&g_presents, 1, memory_order_relaxed);   // sead_rate's frame count
     if (fpslocker_tick()) return;   // PEANUTS: one engine-FPS method at a time

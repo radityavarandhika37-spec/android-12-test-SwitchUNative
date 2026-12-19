@@ -23,6 +23,38 @@ glass menus in game, and on-screen controls you lay out yourself.
 
 You bring the games, the keys and the firmware, from your own console. SwitchUNative ships none of them.
 
+## Highlights
+
+<img src="switchu/media/save-states.jpg" alt="The Save states menu in My Little Puppy: slot 1 holds a state with its picture, date and size, and Load, Save and Delete buttons; slots 2 to 4 are empty" width="880">
+
+*Save states in My Little Puppy: four slots for each game, each with its picture, time and size.*
+
+- **Save states in every game.** Save the exact moment and go back to it, as in an emulator: Back, then *Save states*. Four slots for each game,
+  each with its picture, time and size, and a bar while it saves or loads (a few seconds). A state still loads after the app or the device restarts,
+  and **Delete** frees its space. Tested in The Legend of Zelda: Tears of the Kingdom, Dying Light, Kingdom Come: Deliverance, Sniper Elite 4, Sifu,
+  Another Crab's Treasure, DREDGE, Undertale, DELTARUNE and My Little Puppy.
+- **Fast forward up to 16x.** Skip the slow parts from the game menu or a shortcut. A game whose frames cannot keep up runs as fast as they
+  allow, and the badge shows that speed. The sound stays on, and the game lowers its drawing resolution while it is fast instead of switching between
+  docked and handheld, which many games answer with a pause.
+- **More frames, fewer stutters.** Up to **120 fps** with display pacing in the games that allow it (DREDGE, My Little Puppy, The Wolf Among Us, Sniper
+  Elite 4 and more), and game-side 45 fps limits lifted where they hold a game back. **Tears of the Kingdom holds 60 fps** in busy places such
+  as Lookout Landing (about 50 before). Memory for new textures is made ready in the background, and a slowdown that built up over long sessions in
+  every game is gone.
+- **Shaders and effects drawn right.** In **Tears of the Kingdom**, the falling rain and the smoke of defeated enemies are back, shrine floors no longer
+  flicker with dark triangles, and ambient occlusion is drawn in more detail without a crawling pattern. In **Sniper Elite 4**, the magenta
+  textures are gone. Every game's shaders are prepared before it starts, behind a shader screen of its own, so a new effect never stops the game
+  to compile.
+- **Cheats built in.** The [switch-cheats-db](https://github.com/HamletDuFromage/switch-cheats-db) collection comes with the app and updates daily.
+  Turn cheats on in the Quick menu, *Cheats*. Tears of the Kingdom 1.4.3 has 65 of them, 999,999 rupees included.
+- **A performance overlay you can trust.** A MangoHUD-style overlay shows GPU time, CPU load and temperature, memory, battery, the frame rate, **1%
+  lows** and a frame-time graph.
+- **New games.** Ports that exist only here: My Little Puppy, Sniper Elite 4, Kingdom Come: Deliverance, Metroid Prime 4: Beyond, The Elder Scrolls V:
+  Skyrim, Borderlands 3, DREDGE, Another Crab's Treasure, The Wolf Among Us Remastered and more ([below](#games-and-tweaks-in-switchunative)).
+
+<img src="switchu/media/puppy-120fps.jpg" alt="My Little Puppy in play at 121 fps on an AYN Odin 3, the performance overlay in the corner" width="880">
+
+*My Little Puppy at 121 fps (8.3 ms frames) on an AYN Odin 3.*
+
 ## Performance and bleeding-edge compatibility
 
 These are SwitchUNative's two priorities, and every release is measured against them.
@@ -38,8 +70,8 @@ These are SwitchUNative's two priorities, and every release is measured against 
 - **Upstream, always.** It follows [Peanuts Native](https://github.com/igawa6/peanuts-native) closely, so every game and fix there arrives here too.
 
 **Download:** the APK is on the [Releases](https://github.com/aidencantcode/SwitchUNative/releases) page. Since v0.1.0, SwitchUNative has its own
-version numbers, and each release names the Peanuts Native version it is built on. Next is **SwitchUNative 1.0.0, "Welcome U to SwitchUNative"**:
-its pre-releases are up now; the last full release is **v0.1.1 (Upstream Peanuts 0.1.10)**.
+version numbers, and each release names the Peanuts Native version it is built on. The newest is
+**v1.0.25 (Upstream Peanuts 0.1.10)**.
 What changed in each: [CHANGELOG.md](CHANGELOG.md). It installs beside Peanuts Native (`dev.nxnative.android.switchu`), with its own games folder and saves.
 
 ## Home and themes
@@ -97,7 +129,7 @@ What changed in each: [CHANGELOG.md](CHANGELOG.md). It installs beside Peanuts N
 </tr>
 </table>
 
-- **The game menu** (Back, or the show/hide button): frosted, smoked glass with the game blurred behind it, a gradient ring on the focus. Pause, the quick menu (cheats, mods), **fast forward** (2x to 8x), save backups and button mapping; on the side, performance, display and controls.
+- **The game menu** (Back, or the show/hide button): frosted, smoked glass with the game blurred behind it, a gradient ring on the focus. Pause, the quick menu (cheats, mods), **fast forward** (2x to 16x), save backups and button mapping; on the side, performance, display and controls.
 - **Performance overlay**: MangoHUD's layout in the Unispace font: GPU time and driver, CPU load and temperature, memory, battery, frame rate and frame time, and a frame-time graph. Pill, Table and Classic styles stay in its settings.
 - **On-screen controls**: a light touch of the accent on their rims and on a held button, opacity and size. **Edit the controls layout** moves and resizes a whole group or any single button, hides buttons, adds **combo buttons** that press several at once (L+R, A+B…), and keeps a layout for **this game only** or for every game.
 - **Preparing shaders**: the first start on a new graphics driver prepares the game's shaders. Glass cubes turn in a ring of lights that fills as they are done (Studio › Background › Preview the shader screen shows it any time).
@@ -134,6 +166,8 @@ Everything Peanuts Native plays, SwitchUNative plays. On top of that:
 | **Sifu** (`01007B5017A12000`) | From Peanuts PR #1203 (NagaseKouichi). Plays; the game's own 45 fps limit lifted: **67-73 fps in play, up to 119** on an Odin 3 |
 | **DELTARUNE** (`0100A0D022A68000`) and **Undertale** (`010080B00AD66000`) | GameMaker on the OpenGL front (Peanuts PRs #1202, #995, #1204). Both play at their own 30 fps; DELTARUNE's chapter select restarts the game, which the host now does |
 | **DREDGE** (`01008CD0172D6000`) | A new profile (Unity 2021.3, update 1.5.3, four add-ons). Plays at caps of 60 and 120; an IL2CPP thunk the rewriter refused is now taken (a rule from Banana Native) |
+| **The Legend of Zelda: Tears of the Kingdom** (`0100F2C0115B6000`) | **A steady 60 fps** at Lookout Landing (*Steady 60 fps*); falling rain and smoke drawn again (effect textures the game fills after it registers them); shrine floors without flicker (*Shrine floor fix*); sharper ambient occlusion without the crawling pattern; 65 cheats for 1.4.3 |
+| **My Little Puppy** (`01005EB0269DE000`) | A new profile (Unity 2022.3, SDK 19): all 22,478 of its shaders built. **Plays at 120 fps on an Odin 3** (cap 120, display pacing); save states tested |
 | **Another Crab's Treasure** (`0100A21017C42000`) | A new profile (Unity 2020.3, update 2.0.001.6): all 62,349 of its shaders read. Boots to its title screen at **121 fps** on an Odin 3 (cap 120); play past the title is still being checked |
 | **The Elder Scrolls V: Skyrim** (`01000A10041EA000`) | A new profile and a reader for Bethesda's `.bsa` archives and `.fxp` shaders. Plays at a steady 60 fps on an Odin 3; up to 120, experimental |
 | **Borderlands 3** (`01009970122E4000`) | A new profile (Unreal Engine 4, update 1.0.3 and six add-ons): Oodle shader archives decoded with ooz. Plays at 60 fps on an Odin 3 |

@@ -93,6 +93,40 @@ static void *sym(const char *name) {   // a system EGL / GL function: exported, 
 
 // ---------- EGL ----------
 static EGLDisplay g_dpy = EGL_NO_DISPLAY;
+// SWITCHU begin: the EGL handles and syncs the game gets are addresses of these tables, not the system's own pointers: the same in every run, so that the game's memory can be put back in
+// another one (vka_glss.h). A table that is full hands out the system's
+typedef struct { void *real; EGLint id; uint64_t thread; } gh_t;   // id: a configuration's EGL_CONFIG_ID; thread: the guest thread a context was last made current on
+enum { GH_CFG = 128, GH_CTX = 16, GH_SURF = 16, GH_SYNC = 1024 };
+static gh_t g_gh_dpy[1], g_gh_cfg[GH_CFG], g_gh_ctx[GH_CTX], g_gh_surf[GH_SURF]; static int g_gh_cur = -1, g_gh_ctxs, g_gl_frames; static pthread_mutex_t g_gh_mu = PTHREAD_MUTEX_INITIALIZER;
+static void *g_gh_sync[GH_SYNC]; static uint8_t g_gh_syncu[GH_SYNC];
+uint64_t dm_ss_self(void);   // hle_thread.c: the calling guest thread's number
+static int gh_at(const void *p) { const gh_t *h = p; return (h >= g_gh_dpy && h < g_gh_dpy + 1) || (h >= g_gh_cfg && h < g_gh_cfg + GH_CFG) || (h >= g_gh_ctx && h < g_gh_ctx + GH_CTX) || (h >= g_gh_surf && h < g_gh_surf + GH_SURF); }
+static void *gh_in(void *p) { return gh_at(p) ? ((gh_t *)p)->real : p; }
+static void *gh_out(gh_t *t, int n, void *real) {
+    if (!real) return NULL;
+    pthread_mutex_lock(&g_gh_mu); int k = -1; for (int i = 0; i < n && (k < 0 || t[k].real != real); i++) if (t[i].real == real || (k < 0 && !t[i].real && !t[i].id)) k = i;
+    if (k >= 0) t[k].real = real;
+    pthread_mutex_unlock(&g_gh_mu); return k < 0 ? real : &t[k];
+}
+static void *gh_cfg(void *real) {
+    void *h = gh_out(g_gh_cfg, GH_CFG, real); if (h == real || !real || ((gh_t *)h)->id) return h;
+    __typeof__(&eglGetConfigAttrib) f = (__typeof__(&eglGetConfigAttrib))sym("eglGetConfigAttrib"); if (f) f(g_dpy, real, EGL_CONFIG_ID, &((gh_t *)h)->id);
+    return h;
+}
+static void gh_gone(void *h) { if (gh_at(h)) ((gh_t *)h)->real = NULL; }
+static int gs_is(const void *p) { return (void *const *)p >= g_gh_sync && (void *const *)p < g_gh_sync + GH_SYNC; }
+static GLsync gs_in(const void *p) { return (GLsync)(gs_is(p) ? *(void *const *)p : (void *)(uintptr_t)p); }
+static int gs_lost(const void *p) { return gs_is(p) && !*(void *const *)p; }   // a sync of before a loaded state: the GPU had done everything then
+// A string of the driver's, kept here for the same reason
+static char g_gl_str[1 << 16]; static int g_gl_strn;
+static const GLubyte *gl_str(const GLubyte *s) {
+    if (!s) return s;
+    size_t n = strlen((const char *)s) + 1; pthread_mutex_lock(&g_gh_mu); const char *r = NULL;
+    for (int i = 0; i < g_gl_strn && !r; i += (int)strlen(g_gl_str + i) + 1) if (!strcmp(g_gl_str + i, (const char *)s)) r = g_gl_str + i;
+    if (!r && n <= sizeof g_gl_str - (size_t)g_gl_strn) { memcpy(g_gl_str + g_gl_strn, s, n); r = g_gl_str + g_gl_strn; g_gl_strn += (int)n; }
+    pthread_mutex_unlock(&g_gh_mu); return r ? (const GLubyte *)r : s;
+}
+// SWITCHU end
 static EGLConfig g_ctx_cfg;   // PEANUTS: the configuration a game's context was made from (its eglCreateContext call): what take_window_at makes a compatible window surface from
 static int g_surfaceless, g_fence_sync, g_native_buffer;   // (surfaceless: logged only, see eglMakeCurrent)
 static int has_word(const char *list, const char *w) { size_t n = strlen(w); for (const char *p = list; p && (p = strstr(p, w)); p += n) if ((p == list || p[-1] == ' ') && (p[n] == ' ' || !p[n])) return 1; return 0; }
@@ -101,9 +135,9 @@ HOOK(eglGetDisplay, EGLDisplay, void *native) {
     (void)native;   // the game's EGL_DEFAULT_DISPLAY
     REAL(eglGetDisplay); if (!r_) return EGL_NO_DISPLAY;
     FP_IN; g_dpy = r_(EGL_DEFAULT_DISPLAY); FP_OUT;
-    return g_dpy;
+    return gh_out(g_gh_dpy, 1, g_dpy);   // SWITCHU
 }
-HOOK(eglInitialize, EGLBoolean, EGLDisplay d, EGLint *major, EGLint *minor) {
+HOOK(eglInitialize, EGLBoolean, EGLDisplay d, EGLint *major, EGLint *minor) { d = gh_in(d);
     REAL(eglInitialize); if (!r_) return EGL_FALSE;
     FP_IN; EGLint ma = 0, mi = 0; EGLBoolean ok = r_(d, &ma, &mi);
     if (ok) {
@@ -120,7 +154,7 @@ HOOK(eglInitialize, EGLBoolean, EGLDisplay d, EGLint *major, EGLint *minor) {
     return ok;
 }
 static _Atomic unsigned g_egl_gen;   // eglTerminate's count: a thread's 1x1 pbuffer (eglMakeCurrent) made before the last one is gone with the display's other surfaces
-HOOK(eglTerminate, EGLBoolean, EGLDisplay d) { REAL(eglTerminate); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(d); FP_OUT; if (ok) atomic_fetch_add(&g_egl_gen, 1); return ok; }
+HOOK(eglTerminate, EGLBoolean, EGLDisplay d) { d = gh_in(d);  REAL(eglTerminate); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(d); FP_OUT; if (ok) atomic_fetch_add(&g_egl_gen, 1); return ok; }
 HOOK(eglReleaseThread, EGLBoolean, void) { REAL(eglReleaseThread); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(); FP_OUT; return ok; }
 HOOK(eglGetError, EGLint, void) { REAL(eglGetError); return r_ ? r_() : EGL_NOT_INITIALIZED; }
 // NVIDIA's driver takes the desktop GL API with ES shaders; the system's takes ES
@@ -129,33 +163,36 @@ HOOK(eglBindAPI, EGLBoolean, uint32_t api) {
     FP_IN; EGLBoolean ok = r_(vkg_api(api)); FP_OUT; return ok;
 }
 // The game's attributes with the renderable type's (and conformance's) desktop OpenGL bit replaced by the OpenGL ES 3 bit (vka_glattr.h)
-HOOK(eglChooseConfig, EGLBoolean, EGLDisplay d, const EGLint *attr, EGLConfig *cfg, EGLint n, EGLint *num) {
+HOOK(eglChooseConfig, EGLBoolean, EGLDisplay d, const EGLint *attr, EGLConfig *cfg, EGLint n, EGLint *num) { d = gh_in(d);
     REAL(eglChooseConfig); if (!r_) return EGL_FALSE;
     EGLint a[64]; int k = vkg_config_attrs(attr, a, 64);
     FP_IN; EGLBoolean ok = r_(d, a, cfg, n, num); FP_OUT;
+    if (ok && cfg && num) for (EGLint i = 0; i < *num && i < n; i++) cfg[i] = gh_cfg(cfg[i]);   // SWITCHU
     if (!ok || (num && !*num)) GRED("eglChooseConfig: the system has no configuration for the game's attributes (%d of them)", k);
     return ok;
 }
 // The game's attributes without the desktop ones (the profile mask, the forward-compatible flag; vka_glattr.h); it asks for version 3
-HOOK(eglCreateContext, EGLContext, EGLDisplay d, EGLConfig cfg, EGLContext share, const EGLint *attr) {
+HOOK(eglCreateContext, EGLContext, EGLDisplay d, EGLConfig cfg, EGLContext share, const EGLint *attr) { d = gh_in(d); cfg = gh_in(cfg); share = gh_in(share);
     REAL(eglCreateContext); if (!r_) return EGL_NO_CONTEXT;
     EGLint a[64]; vkg_context_attrs(attr, a, 64);
     FP_IN; EGLContext c = r_(d, cfg, share, a); FP_OUT;
     if (c == EGL_NO_CONTEXT) GRED("eglCreateContext failed (%#x)", h_eglGetError());
     else g_ctx_cfg = cfg;   // PEANUTS: kept for take_window_at: a window surface must be compatible with the context that draws into it
-    return c;
+    if (c != EGL_NO_CONTEXT) g_gh_ctxs++;
+    return gh_out(g_gh_ctx, GH_CTX, c);   // SWITCHU
 }
 static void fba_forget(EGLContext c);
-HOOK(eglDestroyContext, EGLBoolean, EGLDisplay d, EGLContext c) {
+HOOK(eglDestroyContext, EGLBoolean, EGLDisplay d, EGLContext c) { void *h = c; d = gh_in(d); c = gh_in(c);
     REAL(eglDestroyContext); if (!r_) return EGL_FALSE;
     FP_IN; EGLBoolean ok = r_(d, c); FP_OUT;
+    if (ok) { gh_gone(h); g_gh_ctxs--; if (h == &g_gh_ctx[g_gh_cur < 0 ? 0 : g_gh_cur]) g_gh_cur = -1; }   // SWITCHU
     if (ok) fba_forget(c);   // its framebuffers go with it: a later context of the same handle must not find them
     return ok;
 }
 // A context made current with no surface (the game's way: it draws only into framebuffer objects) gets a 1x1 pbuffer of its configuration on this thread. Qualcomm's OpenGL ES takes
 // surfaceless contexts but faults reading the default framebuffer's state without one: Scaleform's glGetIntegerv(GL_RED_BITS) (main+0xd87ad4) read address 0x38 in
 // libGLESv2_adreno.so (Adreno 740, V@0676.32). With the pbuffer the query answers the configuration's sizes, as the console's driver does for its surfaceless contexts
-HOOK(eglMakeCurrent, EGLBoolean, EGLDisplay d, EGLSurface dr, EGLSurface rd, EGLContext c) {
+HOOK(eglMakeCurrent, EGLBoolean, EGLDisplay d, EGLSurface dr, EGLSurface rd, EGLContext c) { void *h = c; d = gh_in(d); dr = gh_in(dr); rd = gh_in(rd); c = gh_in(c);
     REAL(eglMakeCurrent); if (!r_) return EGL_FALSE;
     FP_IN;
     if (c != EGL_NO_CONTEXT && dr == EGL_NO_SURFACE && rd == EGL_NO_SURFACE) {
@@ -179,6 +216,7 @@ HOOK(eglMakeCurrent, EGLBoolean, EGLDisplay d, EGLSurface dr, EGLSurface rd, EGL
         if (pb != EGL_NO_SURFACE && id == pb_id) dr = rd = pb;
     }
     EGLBoolean ok = r_(d, dr, rd, c);
+    if (ok && gh_at(h)) { g_gh_cur = (int)((gh_t *)h - g_gh_ctx); g_gh_ctx[g_gh_cur].thread = dm_ss_self(); }   // SWITCHU
     if (ok && c != EGL_NO_CONTEXT) {
         static _Atomic int told;
         __typeof__(&glGetString) gs = (__typeof__(&glGetString))sym("glGetString");
@@ -433,19 +471,22 @@ HOOK(glDeleteTextures, void, GLsizei n, const GLuint *names) {
 HOOK(glWaitSync, void, GLsync s, GLbitfield flags, GLuint64 timeout) {
     nsync_t *o = ns_of(s);
     if (o) { if (!ns_wait(o, 5000000000ull)) GRED("glWaitSync on an NVN fence: not reached in 5 s, GL goes on"); return; }
-    REAL(glWaitSync); if (!r_) return; FP_IN; r_(s, flags, timeout); FP_OUT;
+    if (gs_lost(s)) return;   // SWITCHU
+    REAL(glWaitSync); if (!r_) return; FP_IN; r_(gs_in(s), flags, timeout); FP_OUT;
 }
 HOOK(glClientWaitSync, GLenum, GLsync s, GLbitfield flags, GLuint64 timeout) {
     nsync_t *o = ns_of(s);
     if (o) return ns_wait(o, 0) ? GL_ALREADY_SIGNALED : ns_wait(o, timeout) ? GL_CONDITION_SATISFIED : GL_TIMEOUT_EXPIRED;
-    REAL(glClientWaitSync); if (!r_) return GL_WAIT_FAILED; FP_IN; GLenum r = r_(s, flags, timeout); FP_OUT; return r;
+    if (gs_lost(s)) return GL_ALREADY_SIGNALED;   // SWITCHU
+    REAL(glClientWaitSync); if (!r_) return GL_WAIT_FAILED; FP_IN; GLenum r = r_(gs_in(s), flags, timeout); FP_OUT; return r;
 }
 HOOK(glDeleteSync, void, GLsync s) {
     nsync_t *o = ns_of(s);
     if (o) { pthread_mutex_lock(&g_mu); o->used = 0; pthread_mutex_unlock(&g_mu); return; }
-    REAL(glDeleteSync); if (!r_) return; FP_IN; r_(s); FP_OUT;
+    REAL(glDeleteSync); if (!r_) return; FP_IN; if (!gs_lost(s)) r_(gs_in(s)); FP_OUT;   // SWITCHU: gs_in
+    if (gs_is(s)) { pthread_mutex_lock(&g_gh_mu); *(void **)(uintptr_t)s = NULL; g_gh_syncu[(void **)(uintptr_t)s - g_gh_sync] = 0; pthread_mutex_unlock(&g_gh_mu); }
 }
-HOOK(glIsSync, GLboolean, GLsync s) { if (ns_of(s)) return ns_of(s)->used ? GL_TRUE : GL_FALSE; REAL(glIsSync); if (!r_) return GL_FALSE; FP_IN; GLboolean r = r_(s); FP_OUT; return r; }
+HOOK(glIsSync, GLboolean, GLsync s) { if (ns_of(s)) return ns_of(s)->used ? GL_TRUE : GL_FALSE; if (gs_is(s)) return g_gh_syncu[(void *const *)s - g_gh_sync]; /* SWITCHU */ REAL(glIsSync); if (!r_) return GL_FALSE; FP_IN; GLboolean r = r_(s); FP_OUT; return r; }
 // A compressed format the system's driver lacks (the console's driver had BC): said once per format, the error kept for the game's glGetError
 HOOK(glCompressedTexImage2D, void, GLenum target, GLint level, GLenum fmt, GLsizei w, GLsizei h, GLint border, GLsizei size, const void *data) {
     REAL(glCompressedTexImage2D); if (!r_) return;
@@ -519,7 +560,17 @@ FWDV(glDrawArrays, (GLenum m, GLint f, GLsizei n), (m, f, n))
 FWDV(glDrawElements, (GLenum m, GLsizei n, GLenum t, const void *i), (m, n, t, i))
 FWDV(glEnable, (GLenum c), (c))
 FWDV(glEnableVertexAttribArray, (GLuint i), (i))
-FWD(GLsync, glFenceSync, (GLenum c, GLbitfield f), (c, f))
+HOOK(glFenceSync, GLsync, GLenum c, GLbitfield f) {   // SWITCHU: a handle of ours (gs_in)
+    REAL(glFenceSync); if (!r_) return NULL;
+    FP_IN; GLsync s = r_(c, f); FP_OUT; if (!s) return s;
+    static unsigned at; void *h = NULL; pthread_mutex_lock(&g_gh_mu);
+    for (int i = 0; i < GH_SYNC && !h; i++) { unsigned k = at++ % GH_SYNC; if (!g_gh_syncu[k]) { g_gh_syncu[k] = 1; g_gh_sync[k] = (void *)s; h = &g_gh_sync[k]; } }
+    pthread_mutex_unlock(&g_gh_mu); return h ? (GLsync)h : s;
+}
+HOOK(glGetSynciv, void, GLsync s, GLenum p, GLsizei n, GLsizei *len, GLint *v) {
+    if (gs_lost(s)) { if (n > 0 && v) *v = p == GL_SYNC_STATUS ? GL_SIGNALED : p == GL_OBJECT_TYPE ? GL_SYNC_FENCE : p == GL_SYNC_CONDITION ? GL_SYNC_GPU_COMMANDS_COMPLETE : 0; if (len) *len = 1; return; }
+    REAL(glGetSynciv); if (!r_) return; FP_IN; r_(gs_in(s), p, n, len, v); FP_OUT;
+}
 FWDV(glFinish, (void), ())
 FWDV(glFlush, (void), ())
 FWDV(glFrontFace, (GLenum mode), (mode))   // PEANUTS: direct OpenGL imports
@@ -539,7 +590,8 @@ FWDV(glGetProgramiv, (GLuint p, GLenum q, GLint *v), (p, q, v))
 FWDV(glGetRenderbufferParameteriv, (GLenum t, GLenum p, GLint *v), (t, p, v))
 FWDV(glGetShaderInfoLog, (GLuint s, GLsizei n, GLsizei *len, GLchar *log), (s, n, len, log))
 FWDV(glGetShaderiv, (GLuint s, GLenum q, GLint *v), (s, q, v))
-FWD(const GLubyte *, glGetString, (GLenum n), (n))
+HOOK(glGetString, const GLubyte *, GLenum n) { REAL(glGetString); if (!r_) return NULL; FP_IN; const GLubyte *s = r_(n); FP_OUT; return gl_str(s); }   // SWITCHU: gl_str
+HOOK(glGetStringi, const GLubyte *, GLenum n, GLuint i) { REAL(glGetStringi); if (!r_) return NULL; FP_IN; const GLubyte *s = r_(n, i); FP_OUT; return gl_str(s); }   // SWITCHU
 FWDV(glGetTexParameteriv, (GLenum t, GLenum p, GLint *v), (t, p, v))
 FWD(GLint, glGetUniformLocation, (GLuint p, const GLchar *n), (p, n))
 FWD(GLboolean, glIsFramebuffer, (GLuint f), (f))
@@ -1374,20 +1426,20 @@ static void vote_frame_rate(int measured) {
 
 // The game's own window surface: its native window handle names nothing this process has (the window is the
 // launcher's), so the window comes from take_window_at and the game's configuration is kept for a replacement.
-HOOK(eglCreateWindowSurface, EGLSurface, EGLDisplay d, EGLConfig cfg, void *native, const EGLint *attr) {
+HOOK(eglCreateWindowSurface, EGLSurface, EGLDisplay d, EGLConfig cfg, void *native, const EGLint *attr) { d = gh_in(d); cfg = gh_in(cfg);
     (void)native;
     if (d != g_dpy || !cfg) return EGL_NO_SURFACE;
     g_win_cfg = cfg;
     if (!take_window_at(0, 0, attr)) return EGL_NO_SURFACE;
     g_surf_game = g_win_surf;
-    return g_win_surf;
+    return gh_out(g_gh_surf, GH_SURF, g_win_surf);   // SWITCHU
 }
 
 // A window surface stopped working (its swap failed, the window went away): the replacement is a different object
 // and the game never learns its name. Its queries about the old one are answered from the new one's real size —
 // the game sizes its views by this answer, and what the game draws, what it is told, and what reaches the screen
 // must be one size. Everything else about the surface the driver answers itself.
-HOOK(eglQuerySurface, EGLBoolean, EGLDisplay d, EGLSurface s, EGLint a, EGLint *v) {
+HOOK(eglQuerySurface, EGLBoolean, EGLDisplay d, EGLSurface s, EGLint a, EGLint *v) { d = gh_in(d); s = gh_in(s);
     REAL(eglQuerySurface); if (!r_) return EGL_FALSE;
     if (s == g_surf_game && g_win_surf && g_win_surf != s) {
         if (a == EGL_WIDTH && v) { *v = win_w; return EGL_TRUE; }
@@ -1398,7 +1450,7 @@ HOOK(eglQuerySurface, EGLBoolean, EGLDisplay d, EGLSurface s, EGLint a, EGLint *
 }
 
 // The frame's deadline: this is what holds a step-per-swap engine at its own rate.
-HOOK(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) {
+HOOK(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) { d = gh_in(d); s = gh_in(s);
     REAL(eglSwapBuffers); if (!r_) return EGL_FALSE;
     if (s != g_surf_game) { FP_IN; EGLBoolean ok = r_(d, s); FP_OUT; return ok; }   // another EGL user's surface (the NVN interop's)
     static int shown, shot, shot_ask = -1;
@@ -1467,7 +1519,7 @@ HOOK(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) {
             // one thread: the swap here is the game's own present.
             dm_guest_frame_tick();
             if (peanuts_tick) peanuts_tick();
-            nxhost_present_note(1);
+            nxhost_present_note(1); g_gl_frames++;   // SWITCHU: g_gl_frames
         }
         // Whether the driver's swap waits for the panel is what settles a game that "runs too fast": a swap that
         // returns at once is a game drawing as fast as it can, and the game's own swap-interval ask (below) is the
@@ -1503,7 +1555,7 @@ HOOK(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) {
 // The game's own vsync ask goes to the driver, which is the only thing that can pace the swap. Answering TRUE
 // here without forwarding it (as the standalone front first did) leaves the window's queue at its own default, and
 // the game draws as fast as it can: Demon Throttle ran too fast for its own animation on the device (2026-11-28).
-HOOK(eglSwapInterval, EGLBoolean, EGLDisplay d, EGLint interval) {
+HOOK(eglSwapInterval, EGLBoolean, EGLDisplay d, EGLint interval) { d = gh_in(d);
     __typeof__(&eglSwapInterval) drv_swap_interval = (__typeof__(&eglSwapInterval))sym("eglSwapInterval");   // core EGL: eglGetProcAddress answers no core name
     FP_IN; EGLBoolean ok = drv_swap_interval ? drv_swap_interval(d, interval) : EGL_FALSE; FP_OUT;
     GLOG("the game asks for a swap interval of %d: the driver %s it%s", interval, ok ? "took" : "refused",
@@ -1523,15 +1575,18 @@ HOOK(eglSwapInterval, EGLBoolean, EGLDisplay d, EGLint interval) {
 // The rest of a GL title's EGL imports: its handles are the driver's own (the display, the configurations, the
 // context and the surfaces above all answer with real ones), so these go through as they are.
 FWD(EGLint, eglQueryAPI, (void), ())
-FWD(EGLBoolean, eglGetConfigAttrib, (EGLDisplay d, EGLConfig c, EGLint a, EGLint *v), (d, c, a, v))
-FWD(EGLBoolean, eglGetConfigs, (EGLDisplay d, EGLConfig *c, EGLint n, EGLint *num), (d, c, n, num))
+FWD(EGLBoolean, eglGetConfigAttrib, (EGLDisplay d, EGLConfig c, EGLint a, EGLint *v), (gh_in(d), gh_in(c), a, v))   // SWITCHU: gh_in
+HOOK(eglGetConfigs, EGLBoolean, EGLDisplay d, EGLConfig *c, EGLint n, EGLint *num) {   // SWITCHU: gh_in, gh_cfg
+    REAL(eglGetConfigs); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(gh_in(d), c, n, num); if (ok && c && num) for (EGLint i = 0; i < *num && i < n; i++) c[i] = gh_cfg(c[i]); FP_OUT; return ok;
+}
 // The window surface this file made is never destroyed by the game's call. A GameMaker runner destroys and
 // re-creates its EGL surface when the library applet closes (measured 2026-11-28 on the AYN Thor): forwarding
 // the destroy left the queue connected to nothing for a moment, our next swap failed EGL_BAD_SURFACE, the
 // re-take put a fresh surface on the queue, and the game's own re-create then failed the queue's api_connect
 // with EGL_BAD_ALLOC and the game segfaulted. One window, one buffer queue, one surface: the game's destroy
 // and re-create are answered with the surface it already has.
-HOOK(eglDestroySurface, EGLBoolean, EGLDisplay d, EGLSurface s) {
+HOOK(eglDestroySurface, EGLBoolean, EGLDisplay d, EGLSurface s) { d = gh_in(d); s = gh_in(s);
     if (s && (s == g_win_surf || s == g_surf_game)) {
         GLOG("the game destroyed the window's surface: kept — its frames keep going to the same buffer queue");
         return EGL_TRUE;
@@ -1539,6 +1594,8 @@ HOOK(eglDestroySurface, EGLBoolean, EGLDisplay d, EGLSurface s) {
     __typeof__(&eglDestroySurface) fn = (__typeof__(&eglDestroySurface))sym("eglDestroySurface");
     return fn ? fn(d, s) : EGL_FALSE;
 }
-FWD(EGLDisplay, eglGetCurrentDisplay, (void), ())
-FWD(EGLContext, eglGetCurrentContext, (void), ())
-FWD(EGLSurface, eglGetCurrentSurface, (EGLint which), (which))
+// SWITCHU: gh_out
+HOOK(eglGetCurrentDisplay, EGLDisplay, void) { REAL(eglGetCurrentDisplay); return r_ ? gh_out(g_gh_dpy, 1, r_()) : EGL_NO_DISPLAY; }
+HOOK(eglGetCurrentContext, EGLContext, void) { REAL(eglGetCurrentContext); return r_ ? gh_out(g_gh_ctx, GH_CTX, r_()) : EGL_NO_CONTEXT; }
+HOOK(eglGetCurrentSurface, EGLSurface, EGLint which) { REAL(eglGetCurrentSurface); return r_ ? gh_out(g_gh_surf, GH_SURF, r_(which)) : EGL_NO_SURFACE; }
+#include "vka_glss.h"   // SWITCHU: saved states

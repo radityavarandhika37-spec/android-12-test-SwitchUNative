@@ -64,7 +64,7 @@ final class SidePanel extends FrameLayout {
     }
 
     // The ids of the choices a rebuild gives the focus back to (restyle)
-    private static final int ID_SIZE = 5000, ID_TEXT = 5100, ID_FIT = 5200, ID_MAP = 5300, ID_ONE = 5400, ID_RES = 5500, ID_RES_PRESET = 5590, ID_CONSOLE = 5600 /* PEANUTS: the two buttons of Console mode */, ID_OPT_GROUP = 6000 /* PEANUTS: option groups, 16 ids each, 16 groups at most (6000-6255; 5700 is #715's ID_WORDS) */;
+    private static final int ID_SIZE = 5000, ID_TEXT = 5100, ID_FIT = 5200, ID_MAP = 5300, ID_ONE = 5400, ID_RES = 5500, ID_RES_PRESET = 5590, ID_CONSOLE = 5600 /* PEANUTS: the two buttons of Console mode */, ID_GLASS = 5800 /* SWITCHU: Glass, liquid or tinted */, ID_OPT_GROUP = 6000 /* PEANUTS: option groups, 16 ids each, 16 groups at most (6000-6255; 5700 is #715's ID_WORDS) */;
 
     SidePanel(Activity a, Rows rows) {
         super(a);
@@ -509,12 +509,22 @@ final class SidePanel extends FrameLayout {
             }
             ffSpeed.setOnCheckedChangeListener((g, id) -> { FastForward.speed(act, FastForward.SPEEDS[id - 4000]); FastForward.speedChanged(act); });
             box.addView(ffSpeed);
-            android.widget.CheckBox ffLight = new android.widget.CheckBox(act);
-            ffLight.setText("Lighter while fast: Handheld mode and 30 fps");
-            ffLight.setChecked(FastForward.light(act));
-            ffLight.setOnCheckedChangeListener((b, on) -> FastForward.light(act, on));
-            box.addView(ffLight);
-            note("The game runs faster than real time, its sound muted; the screen shows about 30 of its frames a second. Lighter while fast takes effect the next time it turns on.");
+            android.widget.CheckBox ffRes = new android.widget.CheckBox(act);
+            ffRes.setText("Lower resolution while fast");
+            ffRes.setChecked(FastForward.lowRes(act));
+            ffRes.setOnCheckedChangeListener((b, on) -> FastForward.lowRes(act, on));
+            box.addView(ffRes);
+            android.widget.CheckBox ffCap = new android.widget.CheckBox(act);
+            ffCap.setText("30 fps while fast");
+            ffCap.setChecked(FastForward.cap30(act));
+            ffCap.setOnCheckedChangeListener((b, on) -> FastForward.cap30(act, on));
+            box.addView(ffCap);
+            android.widget.CheckBox ffHh = new android.widget.CheckBox(act);
+            ffHh.setText("Handheld mode while fast (some games pause)");
+            ffHh.setChecked(FastForward.handheld(act));
+            ffHh.setOnCheckedChangeListener((b, on) -> FastForward.handheld(act, on));
+            box.addView(ffHh);
+            note("The speed is the most it runs at; the badge shows the speed the game keeps up with. Its sound is muted and the screen shows about 30 of its frames a second. The switches apply the next time fast forward turns on.");
         }
         // SWITCHU end
         fpsNow = note("");
@@ -861,6 +871,15 @@ final class SidePanel extends FrameLayout {
             });
             box.addView(g);
         }
+        // SWITCHU: the menus' glass, liquid (the default) or tinted as before; changes the open menus at once
+        TextView gl = new TextView(act); gl.setText("Glass"); box.addView(gl);
+        RadioGroup gg = new RadioGroup(act);
+        gg.setOrientation(RadioGroup.HORIZONTAL);
+        String[] gn = {"Liquid glass", "Tinted"};
+        for (int i = 0; i < 2; i++) { RadioButton b = new RadioButton(act); b.setId(ID_GLASS + i); b.setText(gn[i]); gg.addView(b); }
+        gg.check(ID_GLASS + (dev.switchu.GameGlass.liquid(act) ? 0 : 1));
+        gg.setOnCheckedChangeListener((gr, id) -> dev.switchu.GameGlass.liquid(act, id == ID_GLASS));
+        box.addView(gg);
     }
 
     /**

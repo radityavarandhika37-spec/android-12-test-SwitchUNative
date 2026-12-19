@@ -415,7 +415,7 @@ public final class Hud {
         }
         if (item(c, "memory") && (rss >= 0 || memTotal > 0)) {
             mRow(s, "RAM", M_RAM, bd);
-            if (memTotal > 0) mCell(s, String.format(Locale.ROOT, "%.1f", (memTotal - memAvail) / GIB), memLow ? "GiB low" : "GiB", warn(FrameStats.ramLevel(memTotal - memAvail, memTotal, memLow)), bd, 5);
+            if (memTotal > 0) mCell(s, String.format(Locale.ROOT, "%.1f", (memTotal - memAvail) / GIB), String.format(Locale.ROOT, memLow ? "/%.1fGiB low" : "/%.1fGiB", memTotal / GIB), warn(FrameStats.ramLevel(memTotal - memAvail, memTotal, memLow)), bd, 5);
             if (rss >= 0) mCell(s, String.format(Locale.ROOT, "%.1f", rss / GIB), "game", M_TEXT, bd, 4);
         }
         if (item(c, "battery") && batLevel >= 0) {
@@ -436,6 +436,14 @@ public final class Hud {
                 s.append('●');
                 s.setSpan(new ForegroundColorSpan(level >= 0 && level <= 2 ? LEVEL[level] : 0xFF888888), d, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
+        }
+        // the 1% low, as the table's 1%L row and Full's pill: the rate of the slowest 1 % of the last 512 frames, and that frame time
+        float low = n >= 10 ? FrameStats.onePercentLowFps(frames, n) : Float.NaN;
+        if (item(c, "graph") && !Float.isNaN(low)) {
+            int lc = warn(FrameStats.level(1000f / low, target));
+            mRow(s, "1%LOW", M_ENGINE, bd);
+            mCell(s, String.format(Locale.ROOT, "%.0f", low), "FPS", lc, bd, 5);
+            mCell(s, String.format(Locale.ROOT, "%.1f", 1000f / low), "ms", lc, bd, 4);
         }
         boolean bars = false;
         if (item(c, "graph") && n >= 10) {

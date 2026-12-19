@@ -290,6 +290,9 @@ typedef struct vka_img {
     int is_video;
     uint8_t gl_ahb;          // PEANUTS: the image of a GL texture's AHardwareBuffer, imported (vka_tex.c img_create_gl, vka_gl.c): GL draws its content
     uint64_t last_frame;
+    uint8_t lazy;            // PEANUTS: the CPU wrote its storage while no draw used it: left unguarded and not uploaded until its next use (vka_tex.c "Lazy tracking")
+    uint64_t fill_h;         // PEANUTS: DM_VK_STALE_CHECK: a hash of its storage at its last upload (vka_tex_stale_check)
+    uint8_t pool_read;       // PEANUTS: a shader read it through the texture pool, which says so only afterwards: never lazy
     uint64_t linger;         // PEANUTS: the frame a GPU-drawn image's last texture object was finalized in, kept for one of the same storage and shape (vka_tex.c linger_*); 0 = not lingering
     uint64_t pool_frame;     // the last prune that found a live texture pool slot naming it (vka_tex_prune_locked): shaders may read it through the pool, so it is in use
     uint64_t last_fence;
@@ -353,9 +356,12 @@ typedef struct vka_img {
 #include "vka_imgdecl.h"   // PEANUTS: the formats its shader images declare (vka_shader.c, vka_draw.c)
 #include "vka_ubuse.h"     // SWITCHU(upstream-candidate): the bytes of each uniform buffer a shader reads (vka_shader.c, vka_draw.c ubo_desc)
 extern uint32_t vka_rs_q;   // the factor in quarters (VKRS_ONE = 1x: off), set once by vka_rs_init before anything is replayed
-static inline int vka_rs_on(void) { return vka_rs_q != VKRS_ONE; }
+extern int vka_rs_act;      // SWITCHU: the recording thread's: images are scaled now (DM_RES_SCALE: always; DM_FF_RES: while fast forward asks for it, vka_rs_live)
+static inline int vka_rs_on(void) { return vka_rs_act; }                  // the recording thread asks this
+static inline int vka_rs_armed(void) { return vka_rs_q != VKRS_ONE; }     // SWITCHU: any other thread, and a shader being made: images may be scaled in this run
+void vka_rs_live(VkCommandBuffer cb);   // SWITCHU: at a submission's start (recording thread, no pass open): the scale fast forward asks for goes in or out
 // Why a scaled image went back to 1x (counted; the first 16 of each logged)
-enum { RS_WHY_PASS_MIX, RS_WHY_B2T, RS_WHY_T2B, RS_WHY_STORAGE, RS_WHY_COPY_KIND, RS_WHY_RESOLVE, RS_WHY_FETCH_MIX, RS_WHY_STANDIN, RS_WHY_UPLOAD, RS_WHY_N };
+enum { RS_WHY_PASS_MIX, RS_WHY_B2T, RS_WHY_T2B, RS_WHY_STORAGE, RS_WHY_COPY_KIND, RS_WHY_RESOLVE, RS_WHY_FETCH_MIX, RS_WHY_STANDIN, RS_WHY_UPLOAD, RS_WHY_OFF /* SWITCHU: fast forward ended */, RS_WHY_N };
 // The counts of the `res scale:` statistics line (written by the recording thread, or under the texture cache's lock; read for the line without either)
 typedef struct {
     uint64_t up, up_no_mem, busy, down[RS_WHY_N];   // images scaled; not scaled for their size; a change put off because a holder read the image; scaled down, by reason
@@ -442,6 +448,7 @@ uint32_t vka_bindless_tex_slots(void);        // PEANUTS: the pool's sampled-ima
 VkDescriptorSetLayout vka_bindless_layout(void);
 void vka_barrier_at(VkCommandBuffer cb, const char *file, int line);   // a full memory barrier (the replay orders every transfer op after the previous one)
 void vka_barrier_stages_at(VkCommandBuffer cb, VkPipelineStageFlags src, VkAccessFlags src_acc, VkPipelineStageFlags dst, VkAccessFlags dst_acc, const char *file, int line);   // PEANUTS: stage-scoped memory barrier
+void vka_lead_mark(void); int vka_lead_snap(void); void vka_lead_sig(uint64_t sig); uint64_t vka_lead_moves(void); void vka_lead_stats(uint64_t *early, uint64_t *full, int *tail, double *ms);   // SWITCHU: DM_VK_SYNC_LEAD (vka_exec.c)
 void vka_xp_ts(VkCommandBuffer cb, int site);   // DM_VK_XP_TS experiment (vka_tex.c)
 #define vka_barrier(cb) vka_barrier_at(cb, __FILE_NAME__, __LINE__)   // the site names the step that ends there in DM_VK_GPUPROF's report (vka_gprof.c)
 #define vka_barrier_stages(cb, s, sa, d, da) vka_barrier_stages_at(cb, s, sa, d, da, __FILE_NAME__, __LINE__)   // PEANUTS
@@ -491,6 +498,12 @@ VkImageView vka_tex_id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage
 // (storage: 0 sampled, else VKA_VIEW_* of vka_wbfollow.h: VKA_VIEW_STORAGE a storage view the GPU writes, with VKA_VIEW_RO one the shader only reads)
 void vka_tex_id_desc(int id, char *b, size_t n);   // texture ID id described for a [RED] line
 void vka_tex_id_peek(int id, char *b, size_t n);   // the same with its storage address and its image's (DM_VK_TEX_PEEK)
+int vka_rs_even(uint64_t key);   // SWITCHU: this pixel shader's depth downsample is to be made even (vka_spv_gather_even)
+int vka_rs_own_grid(uint64_t key);   // SWITCHU: this shader sees a scaled target's own pixels
+int vka_rs_only(void);   // SWITCHU: DM_RES_SCALE_ONLY: how many sizes it names (0: off)
+int vka_tex_feedback_get(vka_img **ims, uint32_t *levels);   // SWITCHU: the open pass's attachments (vka_tex_feedback), at most 9
+int vka_tex_fb_snap(VkCommandBuffer cb, vka_img *const *ims, const uint32_t *lv, int n, const int *ids, int nid);   // SWITCHU: DM_VK_FB_SNAP: copies the pass's colour targets the IDs name; their views read the copies
+void vka_tex_fb_snap_done(void);   // SWITCHU: the next views read the targets themselves again
 uint32_t vka_tex_fb_loop_take(void);   // PEANUTS: the attachment aspects (VkImageAspectFlags: colour, depth) the views made since the last call sample at an attached level of the open pass, then cleared (recording thread)
 void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n);   // the open pass's attachments and their levels (n 0: none), for vka_tex_id_view
 int vka_tex_id_in_pass(int id);   // texture ID id's image is an attachment of the open pass (1 = colour, 2 = depth / stencil, 0 = neither)

@@ -113,6 +113,8 @@ public final class InGamePanel {
         ff[0].value(ffValue(a), false);
         FastForward.onChange(() -> ff[0].value(ffValue(a), false));
         rows.add(ff[0]);
+        // SWITCHU: save states (SaveStates), a sheet of their own over the game
+        rows.add(new GameMenu.Item("save-state", "Save states", true, () -> { if (anyOpen(a)) toggle(a, false); SaveStates.open(a, dev.switchu.GameGlass.game()); }));
         backupRow = new GameMenu.Item("save-up", "Back up the save", false, () -> backup(a));
         rows.add(backupRow);
         rows.add(new GameMenu.Item("buttons", "Button mapping", true, () -> PadMapUi.forGame(a, game(a), () -> {})));   // applies at the next start, as its page says
@@ -181,6 +183,7 @@ public final class InGamePanel {
         left.setOnClickListener(v -> openGame(a, false));
         root.addView(left, root.indexOfChild(panel), new FrameLayout.LayoutParams(Math.round(20 * dp), Math.round(140 * dp), android.view.Gravity.START | android.view.Gravity.TOP));
         GameMenu made = menu;
+        made.beside = () -> { SidePanel p = panel(a); return p != null && p.isOpen(); };   // SWITCHU: both menus work side by side
         root.addOnLayoutChangeListener((v, l, t, r, bo, ol, ot, or, ob) -> {
             left.setTranslationY((bo - t) * 0.3f - 70 * dp);
             if (r - l != or - ol) { made.width(menuWidth(a, r - l)); layoutMode = -1; }   // the screen's size changed: the menu's width, the layout's display

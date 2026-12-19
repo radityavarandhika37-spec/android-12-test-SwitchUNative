@@ -12,9 +12,10 @@ import android.widget.TextView;
 
 /**
  * SWITCHU: fast forward. While it is on, the host runs the game's clocks, waits, vsync event, frame pacing and sound at the chosen speed (Native.speedSet,
- * hle_fpslock.c nxhost_speed_set), shows at most about 30 of its frames a second (vka_present.c), and mutes the sound. "Lighter while fast" also frees GPU and CPU
- * time for the game's own frames while it lasts: Handheld mode (720p) for a game that is docked, and a 30 fps cap for a game whose cap or frame limit keeps its
- * speed at 30. Everything it changed goes back when fast forward ends; nothing it does is saved for the game.
+ * hle_fpslock.c nxhost_speed_set), shows at most about 30 of its frames a second (vka_present.c), and mutes the sound. The speed is the most it runs at: the host
+ * holds it to what the game's frames keep up with (ff_tick), and the badge shows the speed it runs at. Three switches free time for the game's own frames while it
+ * lasts: a lower resolution (DM_FF_RES, the host's own: the game does not know), a 30 fps cap for a game whose cap or frame limit keeps its speed at 30, and, off by
+ * default, Handheld mode for a game that is docked (many games pause when they are undocked). Everything goes back when it ends; nothing is saved for the game.
  * Turned on and off by the player's own button (Settings › Controls › Fast forward button: a press toggles, or held while "Hold to fast forward" is on), the game
  * menu's Fast forward row and the quick menu's Performance tab.
  */
@@ -22,9 +23,9 @@ public final class FastForward {
     private FastForward() {}
 
     /** The speeds offered, in percent of real time */
-    public static final int[] SPEEDS = {200, 300, 400, 600, 800};
+    public static final int[] SPEEDS = {200, 300, 400, 600, 800, 1600};
 
-    private static final String K_SPEED = "ff_speed", K_KEY = "ff_key", K_HOLD = "ff_hold", K_LIGHT = "ff_light";
+    private static final String K_SPEED = "ff_speed", K_KEY = "ff_key", K_HOLD = "ff_hold", K_RES = "ff_res", K_CAP = "ff_cap30", K_HANDHELD = "ff_handheld";   // (ff_light, until 2026-12-15: Handheld mode and the cap in one switch, on)
 
     public static int speed(Context c) { int v = Prefs.of(c).getInt(K_SPEED, 300); for (int s : SPEEDS) if (s == v) return v; return 300; }
     public static void speed(Context c, int pct) { Prefs.of(c).edit().putInt(K_SPEED, pct).apply(); }
@@ -32,8 +33,18 @@ public final class FastForward {
     public static void key(Context c, int keyCode) { Prefs.of(c).edit().putInt(K_KEY, keyCode).apply(); }
     public static boolean hold(Context c) { return Prefs.of(c).getBoolean(K_HOLD, false); }
     public static void hold(Context c, boolean on) { Prefs.of(c).edit().putBoolean(K_HOLD, on).apply(); }
-    public static boolean light(Context c) { return Prefs.of(c).getBoolean(K_LIGHT, true); }
-    public static void light(Context c, boolean on) { Prefs.of(c).edit().putBoolean(K_LIGHT, on).apply(); }
+    /** The host draws the game at half its resolution while it lasts */
+    public static boolean lowRes(Context c) { return Prefs.of(c).getBoolean(K_RES, true); }
+    public static void lowRes(Context c, boolean on) { Prefs.of(c).edit().putBoolean(K_RES, on).apply(); }
+    /** 30 fps while it lasts, for a game that keeps its speed at 30 */
+    public static boolean cap30(Context c) { return Prefs.of(c).getBoolean(K_CAP, true); }
+    public static void cap30(Context c, boolean on) { Prefs.of(c).edit().putBoolean(K_CAP, on).apply(); }
+    /** A docked game goes to Handheld mode while it lasts: many games pause or open a notice then, so it is the player's to turn on */
+    public static boolean handheld(Context c) { return Prefs.of(c).getBoolean(K_HANDHELD, false); }
+    public static void handheld(Context c, boolean on) { Prefs.of(c).edit().putBoolean(K_HANDHELD, on).apply(); }
+
+    /** The host's line at a game's start: its scale while fast forward lasts. Not for a game drawn at another scale already, nor for one the scale does not suit (ResScale) */
+    static void env(Context c, String id, java.util.List<String> env) { if (lowRes(c) && ResScale.plain(c, id)) env.add("DM_FF_RES=0.5"); }
 
     /** "3x", "2.5x" */
     public static String label(int pct) { return pct % 100 == 0 ? pct / 100 + "x" : String.format(java.util.Locale.ROOT, "%.1fx", pct / 100.0); }
@@ -59,11 +70,13 @@ public final class FastForward {
             int pct = speed(a);
             if (!Native.speedSet(pct)) { Native.note("Fast forward: this host cannot do it"); return false; }
             on = true; running = pct;
-            if (light(a)) lighten(g);
-            Native.note("fast forward on: " + label(pct) + (light(a) ? " (lighter while fast)" : ""));
+            boolean low = lowRes(a) && Native.ffResSet(true);
+            lighten(g, handheld(a), cap30(a));
+            Native.note("fast forward on: up to " + label(pct) + (low ? ", lower resolution" : "") + (handheld(a) ? ", Handheld mode" : "") + (cap30(a) ? ", 30 fps where it keeps the speed" : ""));
         } else {
             Native.speedSet(100);
             on = false; running = 100;
+            Native.ffResSet(false);
             restore(g);
             Native.note("fast forward off");
         }
@@ -81,10 +94,13 @@ public final class FastForward {
     }
 
     // Handheld mode for a docked game, and 30 fps where the game keeps its speed at 30 (its frame rate cap, or the frame limit of a game whose speed follows its rate)
-    private static void lighten(GameActivity g) {
+    private static void lighten(GameActivity g, boolean handheld, boolean cap30) {
         String id = g.getIntent().getStringExtra("title_id");
         if (id == null) return;
-        if (ScreenMode.fixed(id) == null && ScreenMode.mode(g, id) == 0 && Native.graphicsModeSet(-1, 0)) undoMode = 1;
+        if (handheld && ScreenMode.fixed(id) == null && ScreenMode.mode(g, id) == 0 && Native.graphicsModeSet(-1, 0)) undoMode = 1;
+        if (!cap30) return;
+        Profile own = Profile.of(id);
+        if (own != null && own.elapsedFrameStep) return;   // it steps by the time between its frames: fewer of them would only make it slower (hle_fpslock.c ff_tick)
         try {
             if (Prefs.limited(id)) {
                 int stored = Prefs.paceCap(g, id), hz = Prefs.displayMaxHz(g.getDisplay());
@@ -113,7 +129,7 @@ public final class FastForward {
 
     // ---- the badge at the top of the picture while it is on
     private static void showBadge(Activity a) {
-        if (!on) { if (badge != null) badge.setVisibility(View.GONE); return; }
+        if (!on) { if (badge != null) { badge.setVisibility(View.GONE); badge.removeCallbacks(poll); } return; }
         if (badge == null) {
             badge = new TextView(a);
             badge.setTextColor(Color.WHITE);
@@ -135,10 +151,21 @@ public final class FastForward {
             a.addContentView(badge, lp);
             badge.setFocusable(false); badge.setClickable(false);
         }
-        badge.setText(label(running));
         badge.setVisibility(View.VISIBLE);
         badge.bringToFront();
+        badge.removeCallbacks(poll); poll.run();
     }
+
+    // The speed it runs at, read twice a second: under the speed asked for while the game's frames do not keep up with more
+    private static final Runnable poll = new Runnable() {
+        @Override public void run() {
+            if (!on || badge == null) return;
+            int now = Native.speedNow();
+            String t = now <= 100 || now * 100 >= running * 93 ? label(running) : String.format(java.util.Locale.ROOT, "%.1fx", now / 100.0);
+            if (!t.contentEquals(badge.getText())) badge.setText(t);
+            badge.postDelayed(this, 500);
+        }
+    };
 
     // ---- the player's button (GameActivity.dispatchKeyEvent, before the menus)
     private static int keyCode = -1;

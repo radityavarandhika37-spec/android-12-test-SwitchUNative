@@ -996,6 +996,8 @@ static size_t module_span(module_t *m, const char *dir) {   // what map_image ma
     size_t image = m->patch_off < 0 ? m->image_size : ((size_t)st.st_size + 0x3FFF) & ~(size_t)0x3FFF;
     return fpslocker_reserve(m, image) + (m->patch_off < 0 ? (size_t)-m->patch_off : 0);
 }
+#define MODULES_AT 0x3f00000000ull   // SWITCHU
+#define NRO_AT 0x3f80000000ull
 static void arena_reserve(module_t *mods, int n, const char *dir) {
     const char *e = getenv("DM_MODULE_ARENA"); if (e && !strcmp(e, "0")) { if (g_hook_pack) { g_hook_pack = 0; LOG("[RED] DM_MODULE_ARENA=0: no shared module memory, the hook module's hooks do not take effect"); } return; }   // PEANUTS: the hook-pack part
     size_t total = 0; for (int i = 0; i < n; i++) total += module_span(&mods[i], dir);
@@ -1006,7 +1008,8 @@ static void arena_reserve(module_t *mods, int n, const char *dir) {
     if (a) { g_arena_shared = 1; rtld_standin(a); a += 3 * RTLD_PAGE; }
     else {   // PEANUTS: no shared memory: the old private arena
         if (g_hook_pack) { g_hook_pack = 0; LOG("[RED] no shared memory for the hook module (memfd or its executable mapping refused): the run goes on as a run without one, and its hooks do not take effect"); }
-        a = mmap(NULL, total + ARENA_TAIL, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
+        a = plat_map_at(MODULES_AT, total + ARENA_TAIL, PROT_NONE);   // SWITCHU: the same address in every launch (save states)
+        if (!a) a = mmap(NULL, total + ARENA_TAIL, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
     }
     if (a == MAP_FAILED) { LOG("[RED] module arena of %#zx bytes not reserved: modules mapped apart", total); return; }
     g_arena = g_arena_cur = a; g_arena_end = a + total; g_tail = g_arena_end; g_tail_end = g_tail + ARENA_TAIL;
@@ -1016,6 +1019,7 @@ static void arena_reserve(module_t *mods, int n, const char *dir) {
 // the ones the console lays back to back, and an NRO mapped into it found no room ("do not fit in the module arena (0 left)": every pack with NROs, which the
 // packer writes since Banana Native v0.3.22). What asks whether an address is the game's code asks the module list (module_of), which holds the NROs too
 static uint8_t *module_mmap(const char *name, size_t len, int nro) {   // the next len bytes of the arena, or a mapping of their own without one
+    if (nro) { static uint64_t at = NRO_AT; void *q = plat_map_at(__atomic_fetch_add(&at, (len + 0x1fffff) & ~0xfffffull, __ATOMIC_RELAXED), len, PROT_READ | PROT_WRITE); if (q) return q; }   // SWITCHU: at addresses that come out the same in the next launch
     if (!g_arena || nro) return mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (g_arena_cur + len > g_arena_end) die("%s: %#zx bytes do not fit in the module arena (%#zx left)", name, len, (size_t)(g_arena_end - g_arena_cur));
     uint8_t *p = g_arena_shared ? (mprotect(g_arena_cur, len, PROT_READ | PROT_WRITE) ? MAP_FAILED : g_arena_cur)

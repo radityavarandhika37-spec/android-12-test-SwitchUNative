@@ -420,7 +420,7 @@ uint64_t mtl_sub_commit(void) {
 }
 // nvnQueueWaitSync on a fenced sync (hle_nvn.c): the queue's later work waits for that fence's submission
 void mtl_queue_wait_fence(uint64_t serial, uint64_t fence) {
-    if (!fence || !up()) return;   // inline: in submission order, which already has the fence's submission before it
+    if (!fence || fence > vka_fence_last() + 1 || !up()) return;   // (SWITCHU: above the last: from a save state of another run, done) inline: in submission order, which already has the fence's submission before it
     job_t j = {J_WAIT}; j.serial = serial; j.fence = fence; j.frame = vka_frame(); push(&j);
 }
 // nvnEventSignal wrote an event word on the CPU: a queue parked on it looks again

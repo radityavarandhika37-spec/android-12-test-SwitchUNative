@@ -73,9 +73,11 @@ public final class SettingsHelp {
         put(m, "Smooth frame pacing", "When a game cannot keep its frame rate cap, it is held at the highest rate the screen shows evenly (120, 60, 40 or 30 on a 120 Hz screen) instead of an uneven rate in between, which looks like stutter: at 86 fps on a 120 Hz screen frames alternate between one and two refreshes. It tries the higher rate again now and then. Also in the in-game panel's Performance tab.", "On");   // SWITCHU: SmoothPacing
         // SWITCHU: fast forward (FastForward)
         put(m, "Fast forward button", "A button of your own that fast-forwards the game: pressed it turns fast forward on or off, or with Hold to fast forward it lasts while held. The game menu and the quick menu have Fast forward too.", "Not set");
-        put(m, "Fast forward speed", "How fast fast forward runs the game: 2x to 8x its normal speed. A game that cannot keep up runs as fast as the device allows.", "3x");
+        put(m, "Fast forward speed", "How fast fast forward runs the game: 2x to 16x its normal speed, at most. A game whose frames cannot keep up runs as fast as they allow, and the badge shows that speed.", "3x");
         put(m, "Hold to fast forward", "Fast forward lasts while its button is held. Off, a press turns it on and the next press off.", "Off");
-        put(m, "Lighter while fast", "While it fast-forwards, the game runs in Handheld mode (720p) and at 30 fps where it keeps its speed at 30, so more of the device goes to speed. Everything goes back when fast forward ends.", "On");
+        put(m, "Lower resolution while fast", "While it fast-forwards, the game is drawn at half its resolution, so more of the device goes to speed. The game does not notice, and the full resolution is back when fast forward ends. A game drawn at another Resolution scale keeps that one.", "On");
+        put(m, "30 fps while fast", "While it fast-forwards, a game that keeps its speed at 30 fps runs at 30, so more of the device goes to speed.", "On");
+        put(m, "Handheld mode while fast", "While it fast-forwards, a docked game switches to Handheld mode (720p). Many games pause or show a notice when that happens, so it is off unless you turn it on.", "Off");
         // Screens
         put(m, "Bottom screen", "On a device with a second screen: the game you are on, with Play and its page, while you are in the app. Off leaves that screen to Android.", "On");
         put(m, "Games without a companion", "What the second screen shows while you play a game that has no companion: Android's own screen, the game's live stats, or its cover. The stats page's gear picks what it shows and its OLED guards.", "Stats");

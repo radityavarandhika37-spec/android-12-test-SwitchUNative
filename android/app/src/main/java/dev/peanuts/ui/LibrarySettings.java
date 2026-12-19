@@ -200,10 +200,18 @@ public final class LibrarySettings {
                 .toggle(a, dev.nxnative.android.FastForward.hold(a), (b, on) -> { Feel.toggled(b, on); dev.nxnative.android.FastForward.hold(a, on); ffKey.value(FastForwardUi.keyLabel(a)); });
         ffHold.view.setOnClickListener(v -> ffHold.toggle.toggle());
         card.addView(ffHold.view);
-        PUi.Setting ffLight = new PUi.Setting(a, "", "Lighter while fast", null).value("Handheld mode and 30 fps while it fast-forwards, for more speed")
-                .toggle(a, dev.nxnative.android.FastForward.light(a), (b, on) -> { Feel.toggled(b, on); dev.nxnative.android.FastForward.light(a, on); });
-        ffLight.view.setOnClickListener(v -> ffLight.toggle.toggle());
-        card.addView(ffLight.view);
+        PUi.Setting ffRes = new PUi.Setting(a, "", "Lower resolution while fast", null).value("Half the resolution while it fast-forwards, for more speed")
+                .toggle(a, dev.nxnative.android.FastForward.lowRes(a), (b, on) -> { Feel.toggled(b, on); dev.nxnative.android.FastForward.lowRes(a, on); });
+        ffRes.view.setOnClickListener(v -> ffRes.toggle.toggle());
+        card.addView(ffRes.view);
+        PUi.Setting ffCap = new PUi.Setting(a, "", "30 fps while fast", null).value("30 fps while it fast-forwards, where the game keeps its speed at 30")
+                .toggle(a, dev.nxnative.android.FastForward.cap30(a), (b, on) -> { Feel.toggled(b, on); dev.nxnative.android.FastForward.cap30(a, on); });
+        ffCap.view.setOnClickListener(v -> ffCap.toggle.toggle());
+        card.addView(ffCap.view);
+        PUi.Setting ffHand = new PUi.Setting(a, "", "Handheld mode while fast", null).value("Docked games switch to Handheld while it fast-forwards; some games pause when they do")
+                .toggle(a, dev.nxnative.android.FastForward.handheld(a), (b, on) -> { Feel.toggled(b, on); dev.nxnative.android.FastForward.handheld(a, on); });
+        ffHand.view.setOnClickListener(v -> ffHand.toggle.toggle());
+        card.addView(ffHand.view);
         // SWITCHU end
         // The app's own update (dev.peanuts.update.Updates; SettingsSections puts the rows under App › Updates): a newer version that is known, and what this one brought
         if (dev.peanuts.update.Updates.offer() != null) {

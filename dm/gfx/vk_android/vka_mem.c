@@ -503,6 +503,32 @@ static void fd_alias_gpu_probe(void) {
 // Where a placement's time goes (logged every 256 placements): buffer and allocation, the protections read, the copy, the maps, the prefault, the protections put back
 static uint64_t g_ph[6], g_ph_n;
 static __thread uint64_t t_place_bytes, t_pend_ns;   // this thread's bytes placed and time in pend_wait (mtl_pool_add's attribution: other threads place while it waits)
+// SWITCHU(upstream-candidate) begin: a small range that is read-write throughout, which a pool about to be placed nearly always is, is asked for in the kernel instead of read from the
+// text. The tracker is held over the range just before (nvn_dirty_hold), its protections come off, and that marks the range's blocks, so the snapshot was stale for the
+// very range asked about: nearly every placement read the whole text. With 28,000 maps that took 4-7 ms, 17.8 s of the 19 s that 3,840 placements took in a session of
+// Tears of the Kingdom on an AYN Odin 3, as frames of 40-90 ms while the player moved (a frame places up to 8 pools of some KB). MADV_POPULATE_WRITE (Linux 5.14) faults the
+// range in for writing and changes no byte: 0 = every page is mapped and writable, EINVAL = a page is not writable, ENOMEM = one is not mapped. The pages it makes are
+// copied and replaced at once. An executable page would lose that (the answer does not tell): a range where the last snapshot, however old, has one is read from the text.
+// DM_VK_PLACE_ASK=0 (live): the text, as before
+#ifndef MADV_POPULATE_WRITE
+#define MADV_POPULATE_WRITE 23
+#endif
+static uint64_t g_ask_yes, g_ask_no;   // under g_pl
+static int range_rw(uintptr_t lo, uintptr_t hi) {
+    static int refused;   // the kernel does not know the call, or a filter answers for it
+    if (refused || hi - lo > (16u << 20) || (lo | hi) & (uintptr_t)(getpagesize() - 1) || !VKA_ENV("DM_VK_PLACE_ASK", 1)) return 0;
+    int x = 0; pthread_mutex_lock(&g_snapmu);
+    int a = 0, z = g_snap.n;   // the first run ending after lo, as in snap_runs
+    while (a < z) { int m = (a + z) / 2; if (g_snap.r[m].hi <= lo) a = m + 1; else z = m; }
+    for (int i = a; i < g_snap.n && g_snap.r[i].lo < hi && !x; i++) x = g_snap.r[i].prot > 0 && (g_snap.r[i].prot & PROT_EXEC);
+    int had = g_snap.n > 0; pthread_mutex_unlock(&g_snapmu);
+    if (x || !had) { g_ask_no++; return 0; }
+    long r; do r = syscall(__NR_madvise, lo, hi - lo, MADV_POPULATE_WRITE); while (r && errno == EINTR);
+    if (!r) { g_ask_yes++; return 1; }
+    if (errno == ENOSYS || errno == EPERM || errno == EACCES) { refused = 1; VLOG("placed memory: MADV_POPULATE_WRITE is refused (errno %d): protections are read from the text", errno); }
+    g_ask_no++; return 0;
+}
+// SWITCHU(upstream-candidate) end
 static int place(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow) {
     VkDeviceSize n = hi - lo; seg_t s = {lo, hi, .refs = 1}; VkResult r; uint64_t p0 = mono_ns(), p1, p2, p3, p4, p5;
     vka_fd_memory exported = {.fd = -1};
@@ -529,7 +555,9 @@ static int place(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow) {
     }
     p1 = mono_ns(); g_ph[0] += p1 - p0;
     nvn_dirty_hold((const void *)lo, n);   // (see the note above prot_known; released after swap_end)
-    prun pr[MAXRUN]; int npr = prot_runs(lo, hi, pr, MAXRUN), exact = prot_known(pr, &npr, lo, hi);
+    prun pr[MAXRUN]; int npr, exact;
+    if (range_rw(lo, hi)) { pr[0] = (prun){lo, hi, PROT_READ | PROT_WRITE}; npr = exact = 1; }   // SWITCHU
+    else { npr = prot_runs(lo, hi, pr, MAXRUN); exact = prot_known(pr, &npr, lo, hi); }
     p2 = mono_ns(); g_ph[1] += p2 - p1; p1 = p2;
     void *p = NULL; int ok = 0, replaced = 0;
     swap_begin(lo, hi);
@@ -570,8 +598,8 @@ static int place(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow) {
     if (replaced) fb_placed(lo, hi);   // (a file-backed piece under it: its pages were replaced with its bytes; its file range is punched)
     p5 = mono_ns();
     g_ph[3] += p3 - p2; g_ph[4] += p4 - p3; g_ph[5] += p5 - p4;
-    if (!(++g_ph_n & 255)) VLOG("placed memory: %llu placements: allocation %.0f ms, protections read %.0f ms (%.0f lines of /proc/self/maps a read), copy %.0f ms, maps %.0f ms, prefault %.0f ms, protections back %.0f ms; %d memory maps of %d at the last count",
-                               (unsigned long long)g_ph_n, g_ph[0] / 1e6, g_ph[1] / 1e6, (double)g_maps_lines / g_ph_n, g_ph[2] / 1e6, g_ph[3] / 1e6, g_ph[4] / 1e6, g_ph[5] / 1e6, atomic_load(&g_maps_n), atomic_load(&g_maps_max));
+    if (!(++g_ph_n & 255)) VLOG("placed memory: %llu placements: allocation %.0f ms, protections read %.0f ms (%.0f lines of /proc/self/maps a read; %llu asked of the kernel, %llu not answered), copy %.0f ms, maps %.0f ms, prefault %.0f ms, protections back %.0f ms; %d memory maps of %d at the last count",
+                               (unsigned long long)g_ph_n, g_ph[0] / 1e6, g_ph[1] / 1e6, (double)g_maps_lines / g_ph_n, (unsigned long long)g_ask_yes, (unsigned long long)g_ask_no, g_ph[2] / 1e6, g_ph[3] / 1e6, g_ph[4] / 1e6, g_ph[5] / 1e6, atomic_load(&g_maps_n), atomic_load(&g_maps_max));
     if (!ok) { VRED("pool memory %#lx+%#llx: placed map %d at %p", (unsigned long)lo, (unsigned long long)n, r, p); if (s.fd_alias) vk.vkUnmapMemory(V.dev, s.mem); vk.vkDestroyBuffer(V.dev, s.buf, NULL); vk.vkFreeMemory(V.dev, s.mem, NULL); return 0; }
     if (V.bda) { VkBufferDeviceAddressInfo bai = {VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, .buffer = s.buf}; s.bda = vk.vkGetBufferDeviceAddress(V.dev, &bai); }
     if (!lock_whole()) pthread_rwlock_wrlock(&g_rw);
@@ -1293,6 +1321,8 @@ static void join_placed(const pool_ent *p, uintptr_t a, uintptr_t e, const char 
 // joins for textures, each join longer than the last (17 to 84 ms of a frame), until one more was past DM_VK_PLACE_JOIN_MB and refused ([RED] … which are not joined).
 // A command that names an address in the range still asks with join (mtl_pool_need), and joins its own range then
 static void pool_need(const void *addr, uint64_t len, const char *why, int join);
+// SWITCHU: the placed ranges, for a save state (hle_nvn.c nvn_ss_*): pools it makes again get no new buffer, so they are placed by it. At most max into v; how many there are
+int vka_mem_placed_runs(uint64_t (*v)[2], int max) { pthread_rwlock_rdlock(&g_rw); int n = g_nsg; for (int i = 0; i < n && i < max; i++) { v[i][0] = g_sg[i].lo; v[i][1] = g_sg[i].hi; } pthread_rwlock_unlock(&g_rw); return n; }
 void mtl_pool_need(const void *addr, uint64_t len, const char *why) { pool_need(addr, len, why, 1); }
 void mtl_pool_place(const void *addr, uint64_t len, const char *why) { pool_need(addr, len, why, 0); }
 static void pool_need(const void *addr, uint64_t len, const char *why, int join) {

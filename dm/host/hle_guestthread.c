@@ -10,15 +10,28 @@ typedef int (*create_fn)(void *tt, void (*fn)(void *), void *arg, void *stack, s
 typedef void (*tt_fn)(void *tt);
 static void *need(const char *n) { void *p = guest_sym(n); if (!p) die("host guest thread: missing symbol %s", n); return p; }
 // an entry shim: first register the thread as host-created (hle_thread.c dm_yield_to_core_peers does not wait for them), then run fn
-typedef struct { void (*fn)(void *); void *arg; } spawn_arg;
-typedef struct { _Alignas(16) uint8_t tt[0x200]; void *stack_alloc; } host_thread;
-void dm_thread_mark_host(void);
-static void spawn_tramp(void *p) { spawn_arg a = *(spawn_arg *)p; free(p); dm_thread_mark_host(); a.fn(a.arg); }
+// SWITCHU: the record is in memory a save state carries (dm_lend, where there is room), and the shim notes the registers it was entered with (entry.S): the same thread can be started
+// again in another run of the host from right there (dm_guest_thread_resume), with the SDK's frames above it as they were
+typedef struct { void (*fn)(void *); void *arg; uint64_t regs[24]; int lent, again; } spawn_arg;
+typedef struct { _Alignas(16) uint8_t tt[0x200]; void *stack_alloc; spawn_arg sa; } host_thread;
+void dm_thread_mark_host(void); __attribute__((weak)) void dm_thread_mark_again(void *tt);   // hle_thread.c
+__attribute__((weak)) void *dm_lend(size_t n); __attribute__((weak)) int dm_lend_free(void *p);   // hle_savestate.c (a test links this file alone)
+#if PLAT_ANDROID
+void dm_spawn_tramp(void *p); void dm_spawn_resume(void *p);   // entry.S: both go on in dm_spawn_body, which returns to the SDK
+#else
+static void dm_spawn_tramp(void *p) { void dm_spawn_body(spawn_arg *); dm_spawn_body(p); }
+static void dm_spawn_resume(void *p) { (void)p; die("host guest thread: cannot be started again here"); }
+#endif
+_Static_assert(__builtin_offsetof(spawn_arg, regs) == 16, "entry.S dm_spawn_tramp");
+void dm_guest_thread_again(void) { extern __thread void *t_gt_self; spawn_arg *a = t_gt_self; if (a && a->lent && dm_thread_mark_again) dm_thread_mark_again((uint8_t *)a - __builtin_offsetof(host_thread, sa)); }   // called by a body that can be started again at any time from its beginning
+__thread void *t_gt_self;
+void dm_spawn_body(spawn_arg *a) { dm_thread_mark_host(); t_gt_self = a; a->fn(a->arg); }
+void dm_guest_thread_resume(void *tt) { dm_spawn_resume(&((host_thread *)tt)->sa); }   // on a pthread that has taken the thread's identity (hle_thread.c ss_host_main)
 void *dm_guest_thread_spawn(void (*fn)(void *), void *arg, int prio, size_t stack_size) {
-    spawn_arg *sa = malloc(sizeof *sa); if (!sa) die("host guest thread: allocation failed"); sa->fn = fn; sa->arg = arg; fn = spawn_tramp; arg = sa;
     stack_size = (stack_size + 0xfff) & ~(size_t)0xfff;
-    host_thread *t = calloc(1, sizeof *t);                       // ThreadType is first, 0x1c0 bytes with headroom
+    host_thread *t = dm_lend ? dm_lend(sizeof *t) : NULL; if (t) { memset(t, 0, sizeof *t); t->sa.lent = 1; } else t = calloc(1, sizeof *t);   // ThreadType is first, 0x1c0 bytes with headroom
     if (!t) die("host guest thread: allocation failed");
+    t->sa.fn = fn; t->sa.arg = arg; fn = dm_spawn_tramp; arg = &t->sa;
     // CreateThread borrows this range through MapMemory. Host malloc has no
     // guest backing/state (the audio worker failed here in Tears of the Kingdom).
     // Use SDK malloc, retaining the raw pointer until DestroyThread copies back.
@@ -35,7 +48,7 @@ void dm_guest_thread_join(void *tt) {
     ((tt_fn)need("_ZN2nn2os13DestroyThreadEPNS0_10ThreadTypeE"))(tt);
     host_thread *t = tt;
     ((void (*)(void *))need("free"))(t->stack_alloc);
-    free(t);
+    if (!dm_lend_free || !dm_lend_free(t)) free(t);
 }
 
 static struct { int malloc_ok, lock_owned, handle; } g_st;

@@ -341,6 +341,14 @@ int main(void) {
             free(patched);
         }
     }
+    {   // SWITCHU: vka_spv_gather_even: a module with one gather of component 0 (DM_T_GATHER=<file.spv>) keeps its gather and gets an even w; one without is left alone
+        size_t gn = 0; int gs = 0; char ge[160];
+        CHECK(!vka_spv_gather_even(SPV_TRI_VERT, n, 0.1f, &gn, &gs, ge, sizeof ge) && !ge[0] && !gs, "no gather, nothing done");
+        const char *gp = getenv("DM_T_GATHER"); FILE *gf = gp ? fopen(gp, "rb") : NULL;
+        if (gf) { static uint32_t gw[65536]; size_t gl = fread(gw, 4, 65536, gf); fclose(gf);
+                  uint32_t *g = vka_spv_gather_even(gw, gl, 0.1f, &gn, &gs, ge, sizeof ge); CHECK(g && gs > 0, "gathers of %s made even: %s", gp, ge);
+                  if (g) { CHECK(count_op(g, gn, 96) == count_op(gw, gl, 96) && count_op(g, gn, 82) == count_op(gw, gl, 82) + gs, "each gather kept, its w replaced"); if (val) CHECK(validate(g, gn, "even gather"), "valid SPIR-V"); free(g); } }
+    }
     uint32_t *o = vka_spv_vin_retype(SPV_TRI_VERT, n, 1, 2, &on, err, sizeof err);
     CHECK(o, "selftest vertex shader not rewritten: %s", err);
     if (o) {

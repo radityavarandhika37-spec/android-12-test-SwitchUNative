@@ -390,6 +390,17 @@ public final class GameMenu extends FrameLayout {
 
     public boolean isOpen() { return open; }
 
+    /** SWITCHU: true while the quick menu is open beside this one (InGamePanel): a touch outside the sheet then goes to it, and both menus work side by side */
+    public java.util.function.BooleanSupplier beside;
+    private boolean passing;
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)
+            passing = open && beside != null && beside.getAsBoolean() && e.getX() > sheet.getRight() + sheet.getTranslationX();
+        if (passing) return false;   // not taken: the parent offers the touch to the views under this one (the quick menu)
+        return super.dispatchTouchEvent(e);
+    }
+
     /** The selection on a row (it): where the player comes back to, as from the quick menu to its row */
     public void at(Item it) {
         int i = items.indexOf(it);

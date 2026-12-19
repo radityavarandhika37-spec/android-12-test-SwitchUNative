@@ -22,7 +22,7 @@ final class Native {
         try {
             // PEANUTS: -PnxGenericHost=true builds one libnxhost.so/libnxlaunch.so for every title instead of a pair per title;
             // the title's own data comes from its profile.bin at start (DM_PROFILE_PATH, dm/host/main.c host_preload), not from which library got loaded.
-            if (BuildConfig.NX_GENERIC_HOST) { System.loadLibrary("nxhost"); System.loadLibrary("nxlaunch"); }
+            if (BuildConfig.NX_GENERIC_HOST) { System.loadLibrary("nxplace"); /* SWITCHU: the host at a fixed address, for save states */ System.loadLibrary("nxhost"); System.loadLibrary("nxlaunch"); }
             else { System.loadLibrary("nxhost_" + titleId); System.loadLibrary("nxlaunch_" + titleId); }
         } catch (UnsatisfiedLinkError e) {
             throw new IllegalStateException("The host of " + titleId + " cannot be loaded: " + e.getMessage());
@@ -171,6 +171,16 @@ final class Native {
     /** SWITCHU: fast forward while the game runs (FastForward; hle_fpslock.c nxhost_speed_set): the game's clocks, waits, pacing and sound at pct / 100 of real time, 100 normal.
      *  False when this host has no such call */
     static native boolean speedSet(int pct);
+    /** SWITCHU: the speed it runs at now, in percent: what the game's frames keep up with, at most speedSet's (hle_fpslock.c ff_tick); 100 when this host has no such call */
+    static native int speedNow();
+    /** SWITCHU: the lower resolution of fast forward in or out, from the game's next submission (vka_resscale.inc nxhost_ff_res_set); false: not in this run (DM_FF_RES) */
+    static native boolean ffResSet(boolean on);
+    /** SWITCHU: save states (SaveStates; hle_savestate.c nxhost_state_save / _load): the whole game as it stands into a file, and back. Both stop the game while they work and return
+     *  when it goes on; not on the UI thread. False: not done, why[0] says why, and the game goes on as it was */
+    static native boolean stateSave(String path, String[] why);
+    static native boolean stateLoad(String path, String[] why);
+    /** SWITCHU: how far the state being written or read is, 0 to 100; -1: none is */
+    static native int stateProgress();
     /** A cheat on or off while the game runs, by its key (Cheats.Entry.key: the name, "Name #2" for a duplicate's second entry), for a game started with its Cheats switch on
      *  (hle_cheats.c nxhost_cheat_set, which also rewrites the folder's &lt;build&gt;.enabled): 1 now in that state, 0 no plain cheat, -1 no such key, -2 not in this host */
     static native int cheatSet(String key, boolean on);

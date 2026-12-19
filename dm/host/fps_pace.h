@@ -12,4 +12,15 @@ static inline uint64_t fps_pace_next(uint64_t *next, uint64_t now, uint64_t peri
     *next = (*next > now || (*next && now - *next < period / 2) ? *next : now) + period;   // keep the phase through small lateness, restart after a long frame
     return wake;
 }
+// SWITCHU: fast forward's speed from now on (hle_fpslock.c ff_tick): n frames came in dt ns at cur percent, want percent is asked for, a frame may hold step_ms of game time.
+// The speed that keeps the frames within it, down at once, up by half at a time; a change under 5 % is not made; 110 to want
+static inline int ff_govern(int cur, int want, uint32_t n, uint64_t dt, int step_ms) {
+    uint64_t most = dt ? (uint64_t)n * (uint64_t)step_ms * 100000000ull / dt : 0;   // percent: the frames a second times a frame's game time
+    int t = most > (uint64_t)want ? want : (int)most;
+    if (t < 110) t = 110;
+    if (t > want) t = want;
+    if (t > cur + cur / 2) t = cur + cur / 2;
+    int d = t > cur ? t - cur : cur - t;
+    return d * 20 < cur && t != want ? cur : t;
+}
 #endif

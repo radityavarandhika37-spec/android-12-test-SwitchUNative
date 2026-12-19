@@ -22,6 +22,7 @@ int main(void) {
     CHECK(a == 0 && b == 7 && c == 16, "first fit, exact sizes, alignment (%lld %lld %lld)", (long long)a, (long long)b, (long long)c);
     CHECK(l.used == 32, "32 units used (%u)", l.used);
     vke_free(&l, 7, 9);
+    CHECK(vke_largest(&l) == UNITS - 32, "the largest free extent is the tail (%u)", vke_largest(&l));
     CHECK(vke_free(&l, 7, 9) == -2 && vke_free(&l, 8, 2) == -2 && l.used == 23, "a double free or a range inside a free extent is refused, used unchanged (%u)", l.used);
     vke_free(&l, 0, 7); vke_free(&l, 16, 16); CHECK(vke_empty(&l) && l.nf == 1, "freed in any order, merged");
     // random sizes and alignments, random order

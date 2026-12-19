@@ -2045,3 +2045,71 @@ done:
 }
 #undef QX_OP
 // PEANUTS end
+
+// SWITCHU: a depth downsample that takes one texel of each 2x2 footprint (textureGather, the w component), made even for a target that is no whole fraction of its source: at
+// 800 -> 600 the texel taken moves by 1, 1, 2, 1, 1, 2 source texels, so surface directions rebuilt from neighbouring depths are wrong in every third column and row. w becomes
+// the value between the four texels at the pixel's own place where they lie on one surface (their spread under `edge` of the nearest), and stays the texel at an edge. Every
+// gather of component 0 from a plain 2D texture is rewritten; x, y and z are left as they are
+uint32_t *vka_spv_gather_even(const uint32_t *w, size_t nw, float edge, size_t *out_nw, int *sites, char *err, size_t errn) {
+    enum { ExtInstImport = 11, TypeBool = 20, TypeImage = 25, TypeSampledImage = 27, Constant = 43, ConstantComposite = 44, CompositeExtract = 81, CompositeInsert = 82, ImageGather = 96,
+           Image = 100, ImageQuerySizeLod = 103, ConvertSToF = 111, FSub = 131, FMul = 133, Select = 169, FOrdLessThan = 184, Capability = 17, CapImageQuery = 50,
+           Fract = 10, FMin = 37, FMax = 40, FMix = 46 };
+    *sites = 0; if (errn) err[0] = 0;
+    if (nw < 5 || w[0] != 0x07230203 || !w[3] || w[3] > 0x3fffff) { snprintf(err, errn, "not SPIR-V"); return NULL; }
+    uint32_t bound = w[3], glsl = 0, t_bool = 0, t_f = 0, t_i = 0, t_v2f = 0, t_v2i = 0, t_v4f = 0; int query = 0, n = 0; size_t fn = nw; vec_t o = {0};
+    uint32_t *img = calloc(bound, 4);   // a plain 2D image type: 1; a sampled image type of one, and a value loaded as it: that image type; a float constant or other: 0
+    uint8_t *zero = calloc(bound, 1);   // an integer constant 0
+    if (!img || !zero) { snprintf(err, errn, "out of memory"); goto fail; }
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || len > nw - i) { snprintf(err, errn, "bad instruction at word %zu", i); goto fail; }
+        if (op == Capability && len == 2 && w[i+1] == CapImageQuery) query = 1;
+        else if (op == ExtInstImport && len == 6 && !memcmp(w + i + 2, "GLSL.std.450", 13)) glsl = w[i+1];
+        else if (op == TypeBool) t_bool = w[i+1];
+        else if (op == OpTypeFloat && len >= 3 && w[i+2] == 32) t_f = w[i+1];
+        else if (op == OpTypeInt && len == 4 && w[i+2] == 32 && w[i+3]) t_i = w[i+1];
+        else if (op == OpTypeVector && len == 4) { if (t_f && w[i+2] == t_f) { if (w[i+3] == 2) t_v2f = w[i+1]; else if (w[i+3] == 4) t_v4f = w[i+1]; } else if (t_i && w[i+2] == t_i && w[i+3] == 2) t_v2i = w[i+1]; }
+        else if (op == TypeImage && len >= 9 && w[i+1] < bound) img[w[i+1]] = w[i+2] == t_f && w[i+3] == 1 && !w[i+5] && !w[i+6];
+        else if (op == TypeSampledImage && len == 3 && w[i+1] < bound && w[i+2] < bound) img[w[i+1]] = img[w[i+2]] ? w[i+2] : 0;
+        else if (op == Constant && len == 4 && w[i+2] < bound) zero[w[i+2]] = w[i+1] != t_f && !w[i+3];
+        else if (op == OpFunction && fn == nw) fn = i;
+        else if (op == OpLoad && fn != nw && len >= 4 && w[i+1] < bound && w[i+2] < bound) img[w[i+2]] = img[w[i+1]];
+        else if (op == ImageGather && len >= 6 && w[i+3] < bound && w[i+5] < bound && img[w[i+3]] > 1 && zero[w[i+5]] && w[i+1] == t_v4f) n++;
+        i += len;
+    }
+    if (!n) goto fail;   // nothing to do
+    if (!query || !glsl || !t_f || !t_i || !t_v2f) { snprintf(err, errn, "lacks a type, the GLSL instructions or the size query its code needs"); goto fail; }
+    uint32_t id = bound, c_half, c_half2, c_edge, c_lod; int ok = 1;
+#define E(...) do { const uint32_t e_[] = {__VA_ARGS__}; size_t k_ = sizeof e_ / 4; ok &= put(&o, (uint32_t)(k_ << 16) | e_[0]) && put_n(&o, e_ + 1, k_ - 1); } while (0)
+#define X(d, f, ...) E(OpExtInst, t, d, glsl, f, __VA_ARGS__)
+    ok &= put_n(&o, w, fn);
+    if (!t_bool) { t_bool = id++; ok &= put(&o, 2u << 16 | TypeBool) && put(&o, t_bool); }
+    if (!t_v2i) { t_v2i = id++; E(OpTypeVector, t_v2i, t_i, 2); }
+    uint32_t half, eb; float h = 0.5f; memcpy(&half, &h, 4); memcpy(&eb, &edge, 4);
+    c_half = id++; E(Constant, t_f, c_half, half); c_half2 = id++; E(ConstantComposite, t_v2f, c_half2, c_half, c_half);
+    c_edge = id++; E(Constant, t_f, c_edge, eb); c_lod = id++; E(Constant, t_i, c_lod, 0);
+    for (size_t i = fn; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (op != ImageGather || len < 6 || w[i+3] >= bound || w[i+5] >= bound || img[w[i+3]] <= 1 || !zero[w[i+5]] || w[i+1] != t_v4f) { ok &= put_n(&o, w + i, len); i += len; continue; }
+        uint32_t g = id++, a = id, t = t_f; id += 22;   // a + 0 ..: the values below, in order
+        size_t at = o.n; ok &= put_n(&o, w + i, len); if (ok) o.w[at + 2] = g;
+        E(Image, img[w[i+3]], a, w[i+3]); E(ImageQuerySizeLod, t_v2i, a + 1, a, c_lod); E(ConvertSToF, t_v2f, a + 2, a + 1);
+        E(FMul, t_v2f, a + 3, w[i+4], a + 2); E(FSub, t_v2f, a + 4, a + 3, c_half2); E(OpExtInst, t_v2f, a + 5, glsl, Fract, a + 4);
+        E(CompositeExtract, t, a + 6, a + 5, 0); E(CompositeExtract, t, a + 7, a + 5, 1);
+        for (uint32_t c = 0; c < 4; c++) E(CompositeExtract, t, a + 8 + c, g, c);   // x (0, 1), y (1, 1), z (1, 0), w (0, 0)
+        X(a + 12, FMix, a + 11, a + 10, a + 6); X(a + 13, FMix, a + 8, a + 9, a + 6); X(a + 14, FMix, a + 12, a + 13, a + 7);
+        uint32_t lo = id++, hi = id++;
+        X(a + 15, FMin, a + 11, a + 10); X(a + 16, FMin, a + 8, a + 9); X(lo, FMin, a + 15, a + 16);
+        X(a + 17, FMax, a + 11, a + 10); X(a + 18, FMax, a + 8, a + 9); X(hi, FMax, a + 17, a + 18);
+        E(FSub, t, a + 19, hi, lo); E(FMul, t, a + 20, lo, c_edge); uint32_t near = a + 21, v = id++;
+        E(FOrdLessThan, t_bool, near, a + 19, a + 20); E(Select, t, v, near, a + 14, a + 11);
+        E(CompositeInsert, t_v4f, w[i+2], v, g, 3);
+        i += len;
+    }
+#undef X
+#undef E
+    if (!ok) { snprintf(err, errn, "out of memory"); goto fail; }
+    free(img); free(zero); o.w[3] = id; *out_nw = o.n; *sites = n; return o.w;
+fail:
+    free(img); free(zero); free(o.w); return NULL;
+}

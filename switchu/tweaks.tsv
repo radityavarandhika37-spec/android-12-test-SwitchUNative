@@ -18,3 +18,5 @@
 0100A0D022A68000	SwitchUNative	DELTARUNE 1.10 (OpenGL front, as Undertale): plays at its own 30 fps; the chapter select restarts the game (nn::oe::RestartProgram)
 010007B010FCC000	SwitchUNative	New profile: Sniper Elite 4 1.3 with its 13 DLC (Asura, NVN): plays at 90-110 fps on an Odin 3 (cap 120); its G-buffer setup kept whole when the host's commands overflow the game's slot (DM_NVN_CMD_OVERFLOW_HOST); unaligned vertex streams repacked for Adreno
 01008C8012920000	SwitchUNative	Plays at 60 fps on an Odin 3 (caps up to 120): movies written into the engine's own frame memory as the SDK does; dual-source blending for 83 shaders; friends list hook; 12 GB address region
+01005EB0269DE000	SwitchUNative	New profile (Unity 2022.3, SDK 19.3): all 22,478 shaders built; plays at 120 fps on an Odin 3 (cap 120, display pacing); save states tested
+0100F2C0115B6000		Steady 60 fps at Lookout Landing (Steady 60 fps option); rain and smoke drawn again (IMAGE textures filled after registration); shrine floors without flicker; sharper ambient occlusion; 65 cheats for 1.4.3

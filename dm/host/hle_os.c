@@ -88,6 +88,27 @@ void dm_speed_set(int pct) {
     }
     pthread_mutex_unlock(&g_sp_mu);
 }
+// A loaded save state (hle_savestate.c): the guest's clock is at least at ns. It only ever moves on: the device was restarted since the state when it is behind
+void dm_guest_clock_floor(uint64_t ns) {
+    pthread_mutex_lock(&g_sp_mu); uint64_t lag = atomic_load(&g_glag), at = speed_now();
+    if (at - lag < ns) {
+        atomic_fetch_add_explicit(&g_sp_seq, 1, memory_order_acq_rel);
+        uint64_t n = now_ns(); atomic_store_explicit(&g_sp_r0, n ? n : 1, memory_order_relaxed); atomic_store_explicit(&g_sp_v0, ns + lag, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_sp_seq, 1, memory_order_release);
+    }
+    pthread_mutex_unlock(&g_sp_mu);
+}
+// The side table for a state: what is in memory the state carries (dm_lend). n: how many, at most max
+int dm_objmap_get(void **kv, int max) {
+    int n = 0; pthread_mutex_lock(&g_om_lock);
+    for (unsigned i = 0; i < OM_SIZE; i++) { uint64_t v = (uint64_t)(uintptr_t)g_om[i].v; if (g_om[i].k && g_om[i].k != (void *)1 && v >= 0x3fc0000000ull && v < 0x3fd0000000ull && n < max) { kv[n * 2] = (void *)g_om[i].k; kv[n * 2 + 1] = g_om[i].v; n++; } }
+    pthread_mutex_unlock(&g_om_lock); return n;
+}
+void dm_objmap_drop_lent(void) {   // the lent entries go (the state's are put in with objmap_put)
+    pthread_mutex_lock(&g_om_lock);
+    for (unsigned i = 0; i < OM_SIZE; i++) { uint64_t v = (uint64_t)(uintptr_t)g_om[i].v; if (g_om[i].k && g_om[i].k != (void *)1 && v >= 0x3fc0000000ull && v < 0x3fd0000000ull) { g_om[i].k = (void *)1; g_om[i].v = NULL; } }
+    pthread_mutex_unlock(&g_om_lock);
+}
 // SWITCHU end
 static uint64_t wall_guest_ns(void) { return atomic_load(&g_gfz) ? atomic_load(&g_gfrozen) : speed_now() - atomic_load(&g_glag); }   // SWITCHU: speed_now (fast forward)
 uint64_t guest_ns(void) { return atomic_load(&g_gdet_on) ? atomic_load(&g_gdet) : wall_guest_ns(); }
